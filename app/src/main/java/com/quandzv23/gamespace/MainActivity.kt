@@ -156,10 +156,12 @@ class MainActivity : AppCompatActivity() {
 
         // Theo dõi nền
         val switch = menuView.findViewById<SwitchCompat>(R.id.switch_service)
+        switch.isChecked = SettingsStore.isServiceEnabled(this)
         switch.setOnCheckedChangeListener { _, isChecked ->
+            SettingsStore.setServiceEnabled(this, isChecked)
             if (isChecked) {
                 startForegroundService(Intent(this, GameWatcherService::class.java))
-                Toast.makeText(this, "Qspace đang chạy nền", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "Qspace đang chạy nền, tự khởi động lại sau khi mở máy", Toast.LENGTH_SHORT).show()
             } else {
                 stopService(Intent(this, GameWatcherService::class.java))
             }

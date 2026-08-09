@@ -161,4 +161,20 @@ object SettingsStore {
         saveIntroVideoHistory(context, current.take(HISTORY_MAX))
     }
 
+    /**
+     * Có bật "Theo dõi nền" hay không — lưu lại để (1) switch trong menu Cài đặt hiện
+     * đúng trạng thái mỗi lần mở lại (trước đây không lưu, mở lại menu là mất trạng thái
+     * hiển thị dù service vẫn đang chạy), và (2) BootReceiver biết có nên tự khởi động
+     * service này sau khi máy khởi động lại hay không.
+     */
+    private const val KEY_SERVICE_ENABLED = "service_enabled"
+
+    fun isServiceEnabled(context: Context): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_SERVICE_ENABLED, false)
+
+    fun setServiceEnabled(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putBoolean(KEY_SERVICE_ENABLED, enabled).apply()
+    }
+
 }
