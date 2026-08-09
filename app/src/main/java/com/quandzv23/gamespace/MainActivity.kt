@@ -671,6 +671,10 @@ class MainActivity : AppCompatActivity() {
 
         val dialog = androidx.appcompat.app.AlertDialog.Builder(this, android.R.style.Theme_Material_NoActionBar_Fullscreen)
             .setView(dialogView)
+            .setOnDismissListener {
+                // DEBUG TẠM
+                Toast.makeText(this, "onDismiss() đã chạy — dialog đóng thật rồi", Toast.LENGTH_SHORT).show()
+            }
             .create()
 
         var currentQuery = ""
@@ -688,6 +692,8 @@ class MainActivity : AppCompatActivity() {
             val filtered = allApps.filter { matchesQuery(it) }
             val added = filtered.filter { GameListStore.isGame(this, it.packageName) }
             val available = filtered.filter { !GameListStore.isGame(this, it.packageName) }
+            // DEBUG TẠM
+            Toast.makeText(this, "refreshBothLists() chạy — Đã thêm: ${added.size}", Toast.LENGTH_SHORT).show()
             addedAdapter.submit(added)
             availableAdapter.submit(available)
             addedLabel.text = "Đã thêm ${added.size} game"
@@ -734,6 +740,8 @@ class MainActivity : AppCompatActivity() {
         })
 
         dialogView.findViewById<TextView>(R.id.btn_back_game_manager).setOnClickListener {
+            // DEBUG TẠM
+            Toast.makeText(this, "Đã bấm nút thoát — gọi dismiss()", Toast.LENGTH_SHORT).show()
             dialog.dismiss()
         }
 
