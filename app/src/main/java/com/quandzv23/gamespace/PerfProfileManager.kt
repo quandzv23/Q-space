@@ -20,7 +20,11 @@ object PerfProfileManager {
     private var defaultGovernor = "schedutil"
     private var defaultCpu0MaxFreq = "2002000"
     private var defaultCpu4MaxFreq = "2002000"
-    private var defaultGpuMaxFreq = "1001"
+    // Node gpu_max_clock lưu giá trị dạng 6 chữ số giống CPU (đã xác nhận qua Termux:
+    // gpu_max_clock hiện tại đọc ra "1196000", KHÔNG phải "1196") — trước đây app ghi
+    // sai đơn vị ("1196"/"1001"), dưới cả gpu_min_clock=100000 nên bị kernel bỏ qua
+    // hoàn toàn mà không báo lỗi gì, tưởng lệnh chạy được nhưng thực ra không đổi gì.
+    private var defaultGpuMaxFreq = "1001000"
     private var defaultGpuGovernor = "Default"
 
     enum class Profile { BALANCED, PERFORMANCE, BATTERY_SAVER }
@@ -152,7 +156,7 @@ object PerfProfileManager {
                 check("CPU nhỏ - tần số", writeSysfsVerified(CPU0_MAX_FREQ_PATH, nearestFreq(cpu0Freqs, 2210000)))
                 check("CPU lớn - tần số", writeSysfsVerified(CPU4_MAX_FREQ_PATH, nearestFreq(cpu4Freqs, 2210000)))
                 check("GPU - governor", writeSysfsVerified(GPU_GOVERNOR_PATH, "Static"))
-                check("GPU - tần số", writeSysfsVerified(GPU_MAX_FREQ_PATH, "1196"))
+                check("GPU - tần số", writeSysfsVerified(GPU_MAX_FREQ_PATH, "1196000"))
             }
             Profile.BALANCED -> {
                 check("CPU nhỏ - governor", writeSysfsVerified(CPU0_GOV_PATH, "schedutil"))
@@ -169,7 +173,7 @@ object PerfProfileManager {
                 if (gpuGovernorCaptured) {
                     check("GPU - governor", writeSysfsVerified(GPU_GOVERNOR_PATH, defaultGpuGovernor))
                 }
-                check("GPU - tần số", writeSysfsVerified(GPU_MAX_FREQ_PATH, "1001"))
+                check("GPU - tần số", writeSysfsVerified(GPU_MAX_FREQ_PATH, "1001000"))
             }
             Profile.BATTERY_SAVER -> {
                 check("CPU nhỏ - governor", writeSysfsVerified(CPU0_GOV_PATH, "powersave"))
@@ -235,23 +239,40 @@ object PerfProfileManager {
      * tin vào exit code của "echo". Đây là cách duy nhất biết chắc chế độ hiệu năng có tác
      * động phần cứng thật hay chỉ đổi UI mà không đổi gì bên dưới.
      *
+     * THỬ LẠI TỐI ĐA 3 LẦN: một số node (đặc biệt CPU policy4/GPU) có thể bị 1 daemon hệ
+     * thống (ví dụ Samsung Power HAL) ghi đè lại giá trị ngay sau khi vừa ghi — y hệt hiện
+     * tượng "gpu_min_freq bị reset sau boot" đã gặp lúc build kernel Atlas, lúc đó phải cần
+     * vòng lặp giữ liên tục mới ăn được. Ở đây không giữ liên tục (tốn pin), nhưng thử ghi
+     * lại vài lần với khoảng nghỉ ngắn để có cơ hội "thắng" daemon đó trước khi báo thất bại.
+     *
      * Với giá trị dạng SỐ (tần số): chấp nhận sai lệch nhỏ (≤5%) vì một số kernel làm tròn
      * xuống bước hợp lệ gần nhất thay vì áp đúng số tuyệt đối — vẫn coi là áp dụng thành công.
      * Với giá trị dạng CHỮ (governor: "performance", "powersave"...): bắt buộc khớp chính xác.
      */
     private fun writeSysfsVerified(path: String, value: String): Boolean {
-        val writeResult = Shell.cmd("echo $value > $path").exec()
-        if (!writeResult.isSuccess) return false
+        repeat(3) { attempt ->
+            val writeResult = Shell.cmd("echo $value > $path").exec()
+            if (writeResult.isSuccess) {
+                if (attempt > 0) Thread.sleep(120)
+                val readBack = readSysfs(path)
+                if (readBack != null && valuesMatch(value, readBack)) {
+                    return true
+                }
+            }
+            if (attempt < 2) Thread.sleep(150)
+        }
+        return false
+    }
 
-        val readBack = readSysfs(path) ?: return false
-        val targetNum = value.toLongOrNull()
-        val readNum = readBack.toLongOrNull()
+    private fun valuesMatch(target: String, actual: String): Boolean {
+        val targetNum = target.toLongOrNull()
+        val readNum = actual.toLongOrNull()
         return if (targetNum != null && readNum != null) {
             val diff = kotlin.math.abs(targetNum - readNum)
             val tolerance = (targetNum / 20).coerceAtLeast(1) // ~5%, tối thiểu 1 để tránh chia hết về 0
             diff <= tolerance
         } else {
-            readBack.trim().equals(value.trim(), ignoreCase = true)
+            actual.trim().equals(target.trim(), ignoreCase = true)
         }
     }
 

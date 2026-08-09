@@ -1,4 +1,4 @@
-# Game Space cho iodéOS / A21s
+# Game Space cho A21s
 
 Skeleton app "Game Space" kiểu crDroid/AxionAOSP/Infinity-X, chạy được trên ROM
 đã build sẵn (không cần source AOSP), dùng root từ KernelSU sẵn có trên Atlas
