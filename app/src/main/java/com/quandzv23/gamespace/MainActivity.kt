@@ -237,6 +237,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        if (isFinishing) {
+            // The intro should replay on the next fresh launch even when background
+            // monitoring is disabled (in that case no Service receives onTaskRemoved).
+            SettingsStore.setIntroPlayed(this, false)
+        }
         super.onDestroy()
         introPlayer?.release()
         introPlayer = null

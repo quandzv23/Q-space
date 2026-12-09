@@ -13,6 +13,9 @@ import android.os.Build
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         if (intent?.action != Intent.ACTION_BOOT_COMPLETED) return
+
+        // A reboot starts a fresh UI session regardless of whether the watcher is enabled.
+        SettingsStore.setIntroPlayed(context, false)
         if (!SettingsStore.isServiceEnabled(context)) return
 
         val serviceIntent = Intent(context, GameWatcherService::class.java)
