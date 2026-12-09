@@ -33,7 +33,6 @@ class GameWatcherService : Service() {
         Thread(task, "QspaceProfile")
     }
     @Volatile private var stopping = false
-    @Volatile private var profileInitializationFinished = false
     @Volatile private var profileSnapshotReady = false
 
     // Tracks whether the Android overlay service was started in this watcher instance.
@@ -68,16 +67,17 @@ class GameWatcherService : Service() {
         // Run all root-backed profile operations on one queue. This prevents sysfs writes
         // from blocking the app's main thread or racing each other during rapid game switches.
         profileExecutor.execute {
+            // Root/sysfs initialization must not prevent the Android watcher from starting.
+            // Profile operations remain queued behind this retry loop until a valid baseline exists.
             while (!stopping && !profileSnapshotReady) {
                 synchronized(profileInitLock) {
-                    if (!stopping) {
+                    if (!stopping && !profileSnapshotReady) {
                         profileSnapshotReady =
                             PerfProfileManager.captureCurrentAsDefault(this@GameWatcherService)
                         if (profileSnapshotReady && !stopping) {
                             // A previous process may have died with Performance applied.
-                            // Restore the persisted baseline before examining the current foreground app.
+                            // Restore the persisted baseline before queued game-profile changes run.
                             PerfProfileManager.restoreDefault()
-                            profileInitializationFinished = true
                         }
                     }
                 }
@@ -85,15 +85,12 @@ class GameWatcherService : Service() {
                     Thread.sleep(1500)
                 }
             }
-
-            if (!stopping && profileInitializationFinished) {
-                handler.post {
-                    if (stopping) return@post
-                    handler.post(pollRunnable)
-                    registerCallListener()
-                }
-            }
         }
+
+        // Foreground detection and call blocking use Android APIs, not root access.
+        // Start them immediately even when the kernel baseline is not readable yet.
+        handler.post(pollRunnable)
+        registerCallListener()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -168,7 +165,7 @@ class GameWatcherService : Service() {
             1 -> {
                 showBubble()
                 profileExecutor.execute {
-                    if (!stopping) {
+                    if (!stopping && profileSnapshotReady && currentGamePackage != null) {
                         PerfProfileManager.applyGameProfile(PerfProfileManager.Profile.PERFORMANCE)
                     }
                 }
@@ -176,7 +173,9 @@ class GameWatcherService : Service() {
             2 -> {
                 hideBubble()
                 profileExecutor.execute {
-                    PerfProfileManager.restoreDefault()
+                    if (!stopping && profileSnapshotReady && currentGamePackage == null) {
+                        PerfProfileManager.restoreDefault()
+                    }
                 }
             }
         }
