@@ -19,9 +19,9 @@ pub fn clamp_tab_y(start_y: i32, delta_y: f32, screen_height: i32, tab_height: i
 }
 
 /// Compute the panel X offset between its hidden and fully-open positions.
-pub fn panel_drag_x(delta_x: f32, panel_width: i32) -> i32 {
+pub fn panel_drag_x(start_x: i32, delta_x: f32, panel_width: i32) -> i32 {
     let width = panel_width.max(0);
-    ((-width as f32 + delta_x).trunc() as i32).clamp(-width, 0)
+    ((start_x as f32 + delta_x).trunc() as i32).clamp(-width, 0)
 }
 
 /// Return action ids: 0 = tap/toggle, 1 = save vertical position,
@@ -56,10 +56,17 @@ mod tests {
     }
 
     #[test]
-    fn horizontal_panel_drag_is_clamped_between_closed_and_open() {
-        assert_eq!(panel_drag_x(-200.0, 272), -272);
-        assert_eq!(panel_drag_x(1000.0, 272), 0);
-        assert_eq!(panel_drag_x(150.0, 272), -122);
+    fn closed_panel_drag_starts_from_hidden_position() {
+        assert_eq!(panel_drag_x(-272, 100.0, 272), -172);
+        assert_eq!(panel_drag_x(-272, 1000.0, 272), 0);
+        assert_eq!(panel_drag_x(-272, -10.0, 272), -272);
+    }
+
+    #[test]
+    fn open_panel_drag_starts_from_current_open_position() {
+        assert_eq!(panel_drag_x(0, -100.0, 272), -100);
+        assert_eq!(panel_drag_x(0, -500.0, 272), -272);
+        assert_eq!(panel_drag_x(0, 50.0, 272), 0);
     }
 
     #[test]

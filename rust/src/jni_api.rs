@@ -375,6 +375,14 @@ pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeOverlayProf
     ui::overlay_profile_index(state)
 }
 
+#[no_mangle]
+pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeCurrentProfile(
+    _env: JNIEnv<'_>,
+    _this: JObject<'_>,
+) -> jint {
+    profiles::current_profile_index()
+}
+
 
 #[no_mangle]
 pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeSetSelectedGame(
@@ -641,10 +649,11 @@ pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeClampEdgeTa
 pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeEdgePanelDragX(
     _env: JNIEnv<'_>,
     _this: JObject<'_>,
+    start_x: jint,
     delta_x: jfloat,
     panel_width: jint,
 ) -> jint {
-    gesture::panel_drag_x(delta_x, panel_width)
+    gesture::panel_drag_x(start_x, delta_x, panel_width)
 }
 
 #[no_mangle]

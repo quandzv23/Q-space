@@ -90,8 +90,15 @@ class GameWatcherService : Service() {
     private fun checkForegroundApp() {
         val usm = getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
         val end = System.currentTimeMillis()
-        val begin = end - 2000
-        val events = usm.queryEvents(begin, end)
+        // Keep a wider event window so a service restart during an active game can
+        // recover the most recent foreground package instead of waiting for another switch.
+        val begin = end - 10_000
+        val events = try {
+            usm.queryEvents(begin, end)
+        } catch (e: SecurityException) {
+            // Usage access may be revoked while the service is alive; skip this poll safely.
+            return
+        }
         var lastPackage: String? = null
         val event = android.app.usage.UsageEvents.Event()
         while (events.hasNextEvent()) {

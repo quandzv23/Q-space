@@ -99,10 +99,14 @@ class OverlayBubbleService : Service() {
         setOverlayFlag(OverlayUiAction.SET_TOUCH_LOCK, SettingsStore.isTouchLockEnabled(this))
         setOverlayFlag(OverlayUiAction.SET_CALL_BLOCK, SettingsStore.isCallBlockEnabled(this))
         setOverlayFlag(OverlayUiAction.SET_WIFI_OPTIMIZATION, SettingsStore.isWifiOptimizeEnabled(this))
-        setOverlayState(OverlayUiAction.SET_PROFILE, PerfProfileManager.Profile.BALANCED.ordinal)
+        setOverlayState(OverlayUiAction.SET_PROFILE, RustBridge.nativeCurrentProfile())
         windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         refreshScreenMetrics()
         addEdgeTab()
+
+        // Restore persisted runtime toggles whenever Android recreates this service.
+        if (SettingsStore.isTouchLockEnabled(this)) showTouchLock()
+        if (SettingsStore.isWifiOptimizeEnabled(this)) enableWifiOptimization()
     }
 
     private fun refreshScreenMetrics() {
@@ -162,6 +166,7 @@ class OverlayBubbleService : Service() {
         var startTouchX = 0f
         var startTouchY = 0f
         var startTabY = 0
+        var startPanelX = -panelWidthPx
         var verticalDrag = false
         var horizontalDrag = false
 
@@ -174,6 +179,7 @@ class OverlayBubbleService : Service() {
                     verticalDrag = false
                     horizontalDrag = false
                     if (!isPanelOpen) ensurePanelAdded()
+                    startPanelX = panelParams?.x ?: -panelWidthPx
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
@@ -196,7 +202,7 @@ class OverlayBubbleService : Service() {
                     } else if (horizontalDrag) {
                         // Rust computes the constrained panel offset; Android updates the overlay window.
                         panelParams?.let {
-                            it.x = RustBridge.nativeEdgePanelDragX(dx, panelWidthPx)
+                            it.x = RustBridge.nativeEdgePanelDragX(startPanelX, dx, panelWidthPx)
                             panelView?.let { pv -> windowManager.updateViewLayout(pv, it) }
                         }
                     }
@@ -395,7 +401,12 @@ class OverlayBubbleService : Service() {
             return
         }
         val newFilter = RustBridge.nativeNextDndFilter(nm.currentInterruptionFilter)
-        nm.setInterruptionFilter(newFilter)
+        try {
+            nm.setInterruptionFilter(newFilter)
+        } catch (e: SecurityException) {
+            Toast.makeText(this, "Không thể đổi trạng thái Không làm phiền", Toast.LENGTH_SHORT).show()
+            return
+        }
         val isOn = newFilter == NotificationManager.INTERRUPTION_FILTER_NONE
         setOverlayFlag(OverlayUiAction.SET_DND, isOn)
         stateLabel.text = if (isOn) "Bật" else "Tắt"

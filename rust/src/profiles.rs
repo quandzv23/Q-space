@@ -7,6 +7,7 @@ use crate::sysfs::{
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[repr(i32)]
 pub enum Profile {
     Balanced,
     Performance,
@@ -22,6 +23,29 @@ impl Profile {
             _ => None,
         }
     }
+}
+
+static ACTIVE_PROFILE: OnceLock<Mutex<Profile>> = OnceLock::new();
+
+fn active_profile() -> &'static Mutex<Profile> {
+    ACTIVE_PROFILE.get_or_init(|| Mutex::new(Profile::Balanced))
+}
+
+fn set_active_profile(profile: Profile) {
+    let mut active = match active_profile().lock() {
+        Ok(value) => value,
+        Err(poisoned) => poisoned.into_inner(),
+    };
+    *active = profile;
+}
+
+/// Profile that the sysfs engine most recently applied successfully.
+pub fn current_profile_index() -> i32 {
+    let active = match active_profile().lock() {
+        Ok(value) => *value,
+        Err(poisoned) => *poisoned.into_inner(),
+    };
+    active as i32
 }
 
 #[derive(Clone, Debug)]
@@ -155,6 +179,9 @@ pub fn apply_profile(profile: Profile) -> Vec<String> {
         }
     }
 
+    if failed.is_empty() {
+        set_active_profile(profile);
+    }
     failed
 }
 
@@ -177,5 +204,9 @@ pub fn restore_defaults() -> bool {
             &default.gpu_governor,
         ));
     }
-    results.into_iter().all(|result| result)
+    let restored = results.into_iter().all(|result| result);
+    if restored {
+        set_active_profile(Profile::Balanced);
+    }
+    restored
 }
