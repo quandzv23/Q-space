@@ -797,6 +797,27 @@ pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeFinishEdgeG
 
 
 #[no_mangle]
+pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeResolveEdgeGesture(
+    _env: JNIEnv<'_>,
+    _this: JObject<'_>,
+    axis: jint,
+    start_x: jint,
+    delta_x: jfloat,
+    panel_width: jint,
+    panel_was_open: jboolean,
+    cancelled: jboolean,
+) -> jint {
+    gesture::resolve_finish_action(
+        axis,
+        start_x,
+        delta_x,
+        panel_width,
+        panel_was_open == JNI_TRUE,
+        cancelled == JNI_TRUE,
+    )
+}
+
+#[no_mangle]
 pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeNextDndFilter(
     _env: JNIEnv<'_>,
     _this: JObject<'_>,

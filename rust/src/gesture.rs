@@ -35,6 +35,25 @@ pub fn finish_gesture(axis: i32, start_x: i32, delta_x: f32, panel_width: i32) -
     }
 }
 
+/// Resolve release/cancellation behavior from the complete gesture snapshot.
+/// Result ids: 0 = toggle on normal tap, 1 = save vertical position,
+/// 2 = open panel, 3 = close panel.
+pub fn resolve_finish_action(
+    axis: i32,
+    start_x: i32,
+    delta_x: f32,
+    panel_width: i32,
+    panel_was_open: bool,
+    cancelled: bool,
+) -> i32 {
+    let action = finish_gesture(axis, start_x, delta_x, panel_width);
+    if cancelled && action == 0 {
+        if panel_was_open { 2 } else { 3 }
+    } else {
+        action
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -67,6 +86,20 @@ mod tests {
         assert_eq!(panel_drag_x(0, -100.0, 272), -100);
         assert_eq!(panel_drag_x(0, -500.0, 272), -272);
         assert_eq!(panel_drag_x(0, 50.0, 272), 0);
+    }
+
+    #[test]
+    fn cancelled_tap_restores_the_previous_panel_state_instead_of_toggling() {
+        assert_eq!(resolve_finish_action(0, -272, 0.0, 272, false, true), 3);
+        assert_eq!(resolve_finish_action(0, 0, 0.0, 272, true, true), 2);
+        assert_eq!(resolve_finish_action(0, -272, 0.0, 272, false, false), 0);
+    }
+
+    #[test]
+    fn cancelled_drag_keeps_the_same_release_policy_as_a_normal_drag() {
+        assert_eq!(resolve_finish_action(2, -272, 150.0, 272, false, true), 2);
+        assert_eq!(resolve_finish_action(2, 0, -200.0, 272, true, true), 3);
+        assert_eq!(resolve_finish_action(1, -272, 0.0, 272, false, true), 1);
     }
 
     #[test]

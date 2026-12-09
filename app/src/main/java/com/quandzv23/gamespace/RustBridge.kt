@@ -33,7 +33,7 @@ object RustBridge {
     external fun nativeClassifyEdgeGesture(dx: Float, dy: Float, currentAxis: Int): Int
     external fun nativeClampEdgeTabY(startY: Int, deltaY: Float, screenHeight: Int, tabHeight: Int): Int
     external fun nativeEdgePanelDragX(startX: Int, deltaX: Float, panelWidth: Int): Int
-    external fun nativeFinishEdgeGesture(axis: Int, startX: Int, deltaX: Float, panelWidth: Int): Int
+    external fun nativeResolveEdgeGesture(axis: Int, startX: Int, deltaX: Float, panelWidth: Int, panelWasOpen: Boolean, cancelled: Boolean): Int
     external fun nativeSetSelectedGame(packageName: String?)
     external fun nativeGetSelectedGame(): String?
     external fun nativeSortPackageNames(packages: Array<String>): Array<String>

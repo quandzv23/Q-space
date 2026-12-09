@@ -175,6 +175,31 @@ class OverlayBubbleService : Service() {
         var verticalDrag = false
         var horizontalDrag = false
 
+        fun finishTouchGesture(dx: Float, cancelled: Boolean) {
+            val axis = when {
+                verticalDrag -> 1
+                horizontalDrag -> 2
+                else -> 0
+            }
+            when (RustBridge.nativeResolveEdgeGesture(
+                axis,
+                startPanelX,
+                dx,
+                panelWidthPx,
+                panelWasOpenAtTouchDown,
+                cancelled
+            )) {
+                1 -> {
+                    tabParams?.let { SettingsStore.setTabYPosition(this@OverlayBubbleService, it.y) }
+                    // ACTION_DOWN creates a hidden panel to prepare for a swipe.
+                    if (!panelWasOpenAtTouchDown) snapPanelClosed()
+                }
+                2 -> snapPanelOpen()
+                3 -> snapPanelClosed()
+                else -> togglePanel()
+            }
+        }
+
         view.setOnTouchListener { _, event ->
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> {
@@ -215,52 +240,11 @@ class OverlayBubbleService : Service() {
                     true
                 }
                 MotionEvent.ACTION_UP -> {
-                    val dx = event.rawX - startTouchX
-                    when (RustBridge.nativeFinishEdgeGesture(
-                        when {
-                            verticalDrag -> 1
-                            horizontalDrag -> 2
-                            else -> 0
-                        },
-                        startPanelX,
-                        dx,
-                        panelWidthPx
-                    )) {
-                        1 -> {
-                            tabParams?.let { SettingsStore.setTabYPosition(this@OverlayBubbleService, it.y) }
-                            // ACTION_DOWN creates a hidden panel to prepare for a swipe.
-                            // A vertical-only drag must remove that hidden panel and stop its stats poll.
-                            if (!panelWasOpenAtTouchDown) snapPanelClosed()
-                        }
-                        2 -> snapPanelOpen()
-                        3 -> snapPanelClosed()
-                        else -> togglePanel()
-                    }
+                    finishTouchGesture(event.rawX - startTouchX, cancelled = false)
                     true
                 }
                 MotionEvent.ACTION_CANCEL -> {
-                    val dx = event.rawX - startTouchX
-                    when (RustBridge.nativeFinishEdgeGesture(
-                        when {
-                            verticalDrag -> 1
-                            horizontalDrag -> 2
-                            else -> 0
-                        },
-                        startPanelX,
-                        dx,
-                        panelWidthPx
-                    )) {
-                        1 -> {
-                            tabParams?.let { SettingsStore.setTabYPosition(this@OverlayBubbleService, it.y) }
-                            if (!panelWasOpenAtTouchDown) snapPanelClosed()
-                        }
-                        2 -> snapPanelOpen()
-                        3 -> snapPanelClosed()
-                        else -> {
-                            // Cancellation is not a tap: restore the panel's previous open/closed state.
-                            if (panelWasOpenAtTouchDown) snapPanelOpen() else snapPanelClosed()
-                        }
-                    }
+                    finishTouchGesture(event.rawX - startTouchX, cancelled = true)
                     true
                 }
                 else -> false
