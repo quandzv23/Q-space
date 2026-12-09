@@ -266,3 +266,31 @@ pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeUpdateVideo
     crate::settings::update_video_rotation(&mut rows,uri,rotation);
     if write_pref_string(&mut env,&context,0,1,&crate::settings::encode_video_history(&rows)){JNI_TRUE}else{JNI_FALSE}
 }
+
+
+#[no_mangle]
+pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeEvaluateForegroundApp<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    context: JObject<'local>,
+    active_package: JString<'local>,
+    current_game_package: JString<'local>,
+    own_package: JString<'local>,
+) -> jint {
+    let Some(active_package) = read_java_string(&mut env, &active_package) else { return 0 };
+    let Some(own_package) = read_java_string(&mut env, &own_package) else { return 0 };
+    let current_game_package = if current_game_package.is_null() {
+        None
+    } else {
+        read_java_string(&mut env, &current_game_package)
+    };
+    let games = read_pref_set(&mut env, &context, 1, 0).unwrap_or_default();
+    let quick_apps = read_pref_set(&mut env, &context, 0, 0).unwrap_or_default();
+    crate::watcher::evaluate_foreground(
+        &active_package,
+        &own_package,
+        current_game_package.as_deref(),
+        &games,
+        &quick_apps,
+    ) as jint
+}

@@ -9,6 +9,7 @@ mod process;
 mod profiles;
 mod sysfs;
 mod settings;
+mod watcher;
 
 #[cfg(test)]
 mod tests {

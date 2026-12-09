@@ -98,15 +98,17 @@ class GameWatcherService : Service() {
         }
         if (lastPackage == null || lastPackage == packageName) return
 
-        val isGame = GameListStore.isGame(this, lastPackage)
-        if (isGame && lastPackage != currentGamePackage) {
-            currentGamePackage = lastPackage
-            PerfProfileManager.applyGameProfile(PerfProfileManager.Profile.PERFORMANCE)
-            showBubble()
-        } else if (!isGame && currentGamePackage != null && !SettingsStore.getQuickApps(this).contains(lastPackage)) {
-            currentGamePackage = null
-            PerfProfileManager.restoreDefault()
-            hideBubble()
+        when (RustBridge.nativeEvaluateForegroundApp(this, lastPackage, currentGamePackage, packageName)) {
+            1 -> {
+                currentGamePackage = lastPackage
+                PerfProfileManager.applyGameProfile(PerfProfileManager.Profile.PERFORMANCE)
+                showBubble()
+            }
+            2 -> {
+                currentGamePackage = null
+                PerfProfileManager.restoreDefault()
+                hideBubble()
+            }
         }
     }
 
