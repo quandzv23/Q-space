@@ -1,7 +1,7 @@
 use std::sync::{Mutex, OnceLock};
 
 use crate::sysfs::{
-    available_frequencies, read_sysfs, write_sysfs_verified, CPU0_GOV_PATH,
+    available_frequencies, nearest_frequency, read_sysfs, write_sysfs_verified, CPU0_GOV_PATH,
     CPU0_MAX_FREQ_PATH, CPU4_GOV_PATH, CPU4_MAX_FREQ_PATH, GPU_GOVERNOR_PATH,
     GPU_MAX_FREQ_PATH,
 };
