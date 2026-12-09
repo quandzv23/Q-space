@@ -26,7 +26,6 @@ import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
-import com.topjohnwu.superuser.Shell
 import kotlin.concurrent.thread
 
 class MainActivity : AppCompatActivity() {
@@ -617,7 +616,6 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun ensurePermissions() {
-        Shell.getShell()
 
         if (!hasUsageAccess()) {
             Toast.makeText(this, "Cần cấp quyền truy cập dữ liệu sử dụng", Toast.LENGTH_LONG).show()
