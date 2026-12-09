@@ -1,3 +1,5 @@
+use std::sync::{Mutex, MutexGuard, OnceLock};
+
 //! Rust-owned preference schema and serialized video history.
 pub fn preference_file(store: i32) -> Option<&'static str> {
     match store {
@@ -43,6 +45,21 @@ pub fn next_video_rotation(current: i32) -> i32 {
     (current + 90).rem_euclid(360)
 }
 
+static INTRO_PLAYBACK_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
+
+/// Serialize the one-shot intro decision with resets from Activity/Service/Boot lifecycle callbacks.
+pub fn lock_intro_playback() -> MutexGuard<'static, ()> {
+    INTRO_PLAYBACK_LOCK
+        .get_or_init(|| Mutex::new(()))
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+/// Return true only when the intro has not already been consumed for this session.
+pub fn intro_playback_should_start(already_played: bool) -> bool {
+    !already_played
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -79,5 +96,9 @@ mod tests {
         assert_eq!(next_video_rotation(90), 180);
         assert_eq!(next_video_rotation(180), 270);
         assert_eq!(next_video_rotation(270), 0);
+    }
+    #[test] fn intro_playback_is_consumed_once_per_session() {
+        assert!(intro_playback_should_start(false));
+        assert!(!intro_playback_should_start(true));
     }
 }

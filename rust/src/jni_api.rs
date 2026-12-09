@@ -280,6 +280,42 @@ fn make_string_array<'local>(env:&mut JNIEnv<'local>, values:&[String]) -> Optio
 }
 
 #[no_mangle]
+pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeConsumeIntroPlayback<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    context: JObject<'local>,
+) -> jboolean {
+    // Hold the same lock used by nativePutBoolean for intro_played resets so two
+    // Activity instances cannot both consume the one-shot intro concurrently.
+    let _intro_guard = crate::settings::lock_intro_playback();
+    let Some(prefs) = get_preferences(&mut env, &context, 0) else { return JNI_TRUE };
+    let Some(key) = get_pref_key(&mut env, 0, 3, 0) else { return JNI_TRUE };
+    let already_played = env.call_method(
+        &prefs,
+        "getBoolean",
+        "(Ljava/lang/String;Z)Z",
+        &[JValue::Object(key.as_ref()), JValue::Bool(JNI_FALSE)],
+    ).ok().and_then(|value| value.z().ok()).unwrap_or(false);
+
+    if !crate::settings::intro_playback_should_start(already_played) {
+        return JNI_FALSE;
+    }
+
+    if let Some(editor) = get_editor(&mut env, &prefs) {
+        let write_ok = env.call_method(
+            &editor,
+            "putBoolean",
+            "(Ljava/lang/String;Z)Landroid/content/SharedPreferences$Editor;",
+            &[JValue::Object(key.as_ref()), JValue::Bool(JNI_TRUE)],
+        ).is_ok();
+        if write_ok {
+            let _ = env.call_method(&editor, "apply", "()V", &[]);
+        }
+    }
+    JNI_TRUE
+}
+
+#[no_mangle]
 pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeGetBoolean<'local>(mut env:JNIEnv<'local>, _this:JObject<'local>, context:JObject<'local>, store:jint, key_id:jint, default:jboolean)->jboolean {
     let Some(prefs)=get_preferences(&mut env,&context,store) else{return default};
     let Some(key)=get_pref_key(&mut env,store,key_id,0) else{return default};
@@ -288,6 +324,11 @@ pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeGetBoolean<
 }
 #[no_mangle]
 pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativePutBoolean<'local>(mut env:JNIEnv<'local>, _this:JObject<'local>, context:JObject<'local>, store:jint, key_id:jint, value:jboolean)->jboolean {
+    let _intro_guard = if store == 0 && key_id == 3 {
+        Some(crate::settings::lock_intro_playback())
+    } else {
+        None
+    };
     let Some(prefs)=get_preferences(&mut env,&context,store) else{return JNI_FALSE};
     let Some(key)=get_pref_key(&mut env,store,key_id,0) else{return JNI_FALSE};
     let Some(editor)=get_editor(&mut env,&prefs) else{return JNI_FALSE};

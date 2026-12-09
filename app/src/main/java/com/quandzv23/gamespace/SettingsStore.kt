@@ -36,7 +36,6 @@ object SettingsStore {
 
     fun getIntroVideoUri(context: Context): String? = RustBridge.nativeGetString(context, STORE, INTRO_URI)
 
-    fun getIntroPlayed(context: Context): Boolean = RustBridge.nativeGetBoolean(context, STORE, INTRO_PLAYED, false)
     fun setIntroPlayed(context: Context, played: Boolean) { RustBridge.nativePutBoolean(context, STORE, INTRO_PLAYED, played) }
 
     fun getIntroVideoRotation(context: Context): Int = RustBridge.nativeGetInt(context, STORE, INTRO_ROTATION, 0)

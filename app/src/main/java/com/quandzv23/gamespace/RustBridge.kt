@@ -43,6 +43,7 @@ object RustBridge {
     external fun nativeGetGameMembership(context: Context, packages: Array<String>): BooleanArray
     external fun nativePartitionGameIndexes(context: Context, packages: Array<String>): IntArray?
 
+    external fun nativeConsumeIntroPlayback(context: Context): Boolean
     external fun nativeGetBoolean(context: Context, storeId: Int, keyId: Int, defaultValue: Boolean): Boolean
     external fun nativePutBoolean(context: Context, storeId: Int, keyId: Int, value: Boolean): Boolean
     external fun nativeGetInt(context: Context, storeId: Int, keyId: Int, defaultValue: Int): Int

@@ -84,13 +84,11 @@ class MainActivity : AppCompatActivity() {
         // Preserve the previous Activity lifecycle semantics: selection starts empty.
         RustBridge.nativeSetSelectedGame(null)
 
-        if (SettingsStore.getIntroPlayed(this)) {
-            // Đã phát trong phiên hiện tại (chưa bị vuốt khỏi Recents kể từ lần phát trước)
-            // -> vào lại lần này không phát video/animation nữa.
-            findViewById<android.view.View>(R.id.open_anim_overlay).visibility = android.view.View.GONE
-        } else {
-            SettingsStore.setIntroPlayed(this, true)
+        if (RustBridge.nativeConsumeIntroPlayback(this)) {
             playEntranceAnimation()
+        } else {
+            // Rust has already consumed the one-shot intro for this app session.
+            findViewById<android.view.View>(R.id.open_anim_overlay).visibility = android.view.View.GONE
         }
         ensurePermissions()
 
