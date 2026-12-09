@@ -8,6 +8,7 @@ const DND_ON: u32 = 1 << 1;
 const TOUCH_LOCK_ON: u32 = 1 << 2;
 const CALL_BLOCK_ON: u32 = 1 << 3;
 const WIFI_OPTIMIZATION_ON: u32 = 1 << 4;
+const PANEL_TRANSITIONING: u32 = 1 << 5;
 
 /// Action ids shared with the small Kotlin JNI adapter.
 pub fn reduce_overlay_state(state: i32, action: i32, value: i32) -> i32 {
@@ -21,6 +22,22 @@ pub fn reduce_overlay_state(state: i32, action: i32, value: i32) -> i32 {
         3 => set_flag(&mut next, TOUCH_LOCK_ON, enabled),
         4 => set_flag(&mut next, CALL_BLOCK_ON, enabled),
         5 => set_flag(&mut next, WIFI_OPTIMIZATION_ON, enabled),
+        6 => {
+            set_flag(&mut next, PANEL_OPEN, true);
+            set_flag(&mut next, PANEL_TRANSITIONING, true);
+        }
+        7 => {
+            set_flag(&mut next, PANEL_OPEN, true);
+            set_flag(&mut next, PANEL_TRANSITIONING, false);
+        }
+        8 => {
+            set_flag(&mut next, PANEL_OPEN, false);
+            set_flag(&mut next, PANEL_TRANSITIONING, true);
+        }
+        9 => {
+            set_flag(&mut next, PANEL_OPEN, false);
+            set_flag(&mut next, PANEL_TRANSITIONING, false);
+        }
         _ => {}
     }
 
@@ -43,6 +60,7 @@ pub fn overlay_flag_enabled(state: i32, flag: i32) -> bool {
         2 => TOUCH_LOCK_ON,
         3 => CALL_BLOCK_ON,
         4 => WIFI_OPTIMIZATION_ON,
+        5 => PANEL_TRANSITIONING,
         _ => return false,
     };
     (state as u32 & bit) != 0
@@ -77,6 +95,37 @@ mod tests {
     }
 
     #[test]
+    fn panel_transition_tracks_desired_visibility_before_animation_finishes() {
+        let opening = reduce_overlay_state(0, 6, 0);
+        assert!(overlay_flag_enabled(opening, 0));
+        assert!(overlay_flag_enabled(opening, 5));
+
+        let open = reduce_overlay_state(opening, 7, 0);
+        assert!(overlay_flag_enabled(open, 0));
+        assert!(!overlay_flag_enabled(open, 5));
+
+        let closing = reduce_overlay_state(open, 8, 0);
+        assert!(!overlay_flag_enabled(closing, 0));
+        assert!(overlay_flag_enabled(closing, 5));
+
+        let closed = reduce_overlay_state(closing, 9, 0);
+        assert!(!overlay_flag_enabled(closed, 0));
+        assert!(!overlay_flag_enabled(closed, 5));
+    }
+
+    #[test]
+    fn panel_can_reverse_direction_while_an_animation_is_in_flight() {
+        let opening = reduce_overlay_state(0, 6, 0);
+        let closing = reduce_overlay_state(opening, 8, 0);
+        assert!(!overlay_flag_enabled(closing, 0));
+        assert!(overlay_flag_enabled(closing, 5));
+
+        let reopening = reduce_overlay_state(closing, 6, 0);
+        assert!(overlay_flag_enabled(reopening, 0));
+        assert!(overlay_flag_enabled(reopening, 5));
+    }
+
+    #[test]
     fn overlay_feature_flags_do_not_overwrite_each_other() {
         let state = reduce_overlay_state(0, 3, 1);
         let state = reduce_overlay_state(state, 4, 1);
@@ -100,7 +149,7 @@ mod tests {
     fn unknown_actions_and_profile_action_are_safe_noops() {
         assert_eq!(reduce_overlay_state(17, 99, 1), 17);
         // Profile state belongs to profiles.rs, not the overlay feature bitset.
-        assert_eq!(reduce_overlay_state(17, 6, 2), 17);
+        assert_eq!(reduce_overlay_state(17, 10, 2), 17);
         assert!(!overlay_flag_enabled(17, 99));
     }
 

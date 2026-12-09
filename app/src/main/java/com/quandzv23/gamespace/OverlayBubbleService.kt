@@ -36,14 +36,18 @@ class OverlayBubbleService : Service() {
         const val TOUCH_LOCK = 2
         const val CALL_BLOCK = 3
         const val WIFI_OPTIMIZATION = 4
+        const val PANEL_TRANSITIONING = 5
     }
 
     private object OverlayUiAction {
-        const val SET_PANEL_OPEN = 1
         const val SET_DND = 2
         const val SET_TOUCH_LOCK = 3
         const val SET_CALL_BLOCK = 4
         const val SET_WIFI_OPTIMIZATION = 5
+        const val BEGIN_PANEL_OPEN = 6
+        const val COMPLETE_PANEL_OPEN = 7
+        const val BEGIN_PANEL_CLOSE = 8
+        const val COMPLETE_PANEL_CLOSE = 9
     }
 
 
@@ -69,6 +73,9 @@ class OverlayBubbleService : Service() {
     private var overlayState: Int = 0
     private val isPanelOpen: Boolean
         get() = RustBridge.nativeOverlayFlag(overlayState, OverlayUiFlag.PANEL_OPEN)
+    private val isPanelTransitioning: Boolean
+        get() = RustBridge.nativeOverlayFlag(overlayState, OverlayUiFlag.PANEL_TRANSITIONING)
+    private var panelAnimator: ValueAnimator? = null
     // The profile engine is the single source of truth; watcher and overlay share it.
     private val currentProfile: PerfProfileManager.Profile
         get() = when (RustBridge.nativeCurrentProfile()) {
@@ -140,7 +147,7 @@ class OverlayBubbleService : Service() {
 
     /** Đưa thanh vuốt về đúng mép trái màn hình theo kích thước vừa đo lại, đóng panel nếu đang mở. */
     private fun resetTabToEdge() {
-        if (isPanelOpen) snapPanelClosed()
+        if (isPanelOpen || isPanelTransitioning) snapPanelClosed()
         tabParams?.let {
             it.x = portraitTabOffsetPx
             it.y = RustBridge.nativeClampEdgeTabY(it.y, 0f, screenHeightPx, tabHeightPx)
@@ -375,43 +382,62 @@ class OverlayBubbleService : Service() {
     }
 
     private fun snapPanelOpen() {
+        if (isPanelOpen && !isPanelTransitioning) return
         ensurePanelAdded()
+        setOverlayState(OverlayUiAction.BEGIN_PANEL_OPEN, 0)
         animatePanelX(0) {
-            setOverlayFlag(OverlayUiAction.SET_PANEL_OPEN, true)
+            setOverlayState(OverlayUiAction.COMPLETE_PANEL_OPEN, 0)
         }
     }
 
     private fun snapPanelClosed() {
-        val pv = panelView ?: return
+        val pv = panelView
+        if (pv == null) {
+            setOverlayState(OverlayUiAction.COMPLETE_PANEL_CLOSE, 0)
+            return
+        }
+        setOverlayState(OverlayUiAction.BEGIN_PANEL_CLOSE, 0)
         stopPanelStatsPolling()
         animatePanelX(-panelWidthPx) {
-            setOverlayFlag(OverlayUiAction.SET_PANEL_OPEN, false)
+            setOverlayState(OverlayUiAction.COMPLETE_PANEL_CLOSE, 0)
             try { windowManager.removeView(pv) } catch (e: Exception) { }
-            panelView = null
-            panelParams = null
+            if (panelView === pv) {
+                panelView = null
+                panelParams = null
+            }
         }
     }
 
     private fun animatePanelX(targetX: Int, onDone: () -> Unit) {
         val params = panelParams ?: return
         val pv = panelView ?: return
+
+        // A new requested direction supersedes the previous animation. Clear the
+        // reference before cancel so a cancelled animator cannot commit stale state.
+        val previous = panelAnimator
+        panelAnimator = null
+        previous?.cancel()
+
         val startX = params.x
-        ValueAnimator.ofInt(startX, targetX).apply {
-            duration = 220
-            addUpdateListener {
-                val x = it.animatedValue as Int
-                params.x = x
-                try { windowManager.updateViewLayout(pv, params) } catch (e: Exception) { }
-                // Thanh vuốt KHÔNG di chuyển theo panel nữa — nó đứng yên tại vị trí nghỉ
-                // (resetTabToEdge) trong suốt lúc mở/đóng, tránh bị "thụt" về sát mép.
-            }
-            addListener(object : android.animation.AnimatorListenerAdapter() {
-                override fun onAnimationEnd(animation: android.animation.Animator) {
+        val animator = ValueAnimator.ofInt(startX, targetX)
+        panelAnimator = animator
+        animator.duration = 220
+        animator.addUpdateListener {
+            val x = it.animatedValue as Int
+            params.x = x
+            try { windowManager.updateViewLayout(pv, params) } catch (e: Exception) { }
+            // Thanh vuốt KHÔNG di chuyển theo panel nữa — nó đứng yên tại vị trí nghỉ
+            // (resetTabToEdge) trong suốt lúc mở/đóng, tránh bị "thụt" về sát mép.
+        }
+        animator.addListener(object : android.animation.AnimatorListenerAdapter() {
+            override fun onAnimationEnd(animation: android.animation.Animator) {
+                if (panelAnimator === animator) {
+                    panelAnimator = null
                     onDone()
                 }
-            })
-            start()
-        }
+            }
+        })
+        animator.start()
     }
 
     private fun renderDndState(stateLabel: TextView, enabled: Boolean) {
@@ -800,6 +826,9 @@ class OverlayBubbleService : Service() {
 
     override fun onDestroy() {
         stopPanelStatsPolling()
+        val activeAnimator = panelAnimator
+        panelAnimator = null
+        activeAnimator?.cancel()
         hideTouchLock()
         disableWifiOptimization()
         releaseScreenOffWakeLock()
