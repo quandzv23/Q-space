@@ -497,18 +497,12 @@ pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeGetSelected
 
 
 #[no_mangle]
-pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeResolveGameSelection<'local>(
+pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeResolveAndSetGameSelection<'local>(
     mut env: JNIEnv<'local>,
     _this: JObject<'local>,
-    current_selected: JString<'local>,
     preferred_package: JString<'local>,
     launchable_candidates: JObjectArray<'local>,
 ) -> jstring {
-    let current = if current_selected.is_null() {
-        None
-    } else {
-        read_java_string(&mut env, &current_selected)
-    };
     let preferred = if preferred_package.is_null() {
         None
     } else {
@@ -519,7 +513,15 @@ pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeResolveGame
         None => return std::ptr::null_mut(),
     };
 
-    match app_picker::resolve_game_selection(current.as_deref(), preferred.as_deref(), &candidates) {
+    let current = game_state::selected_game();
+    let resolved = app_picker::resolve_game_selection(
+        current.as_deref(),
+        preferred.as_deref(),
+        &candidates,
+    );
+    game_state::set_selected_game(resolved.clone());
+
+    match resolved {
         Some(package) => java_string(&mut env, package),
         None => std::ptr::null_mut(),
     }

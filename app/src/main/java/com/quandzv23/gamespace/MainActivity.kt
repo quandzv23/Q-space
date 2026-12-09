@@ -103,7 +103,8 @@ class MainActivity : AppCompatActivity() {
             onSelect = { pkg -> selectGame(pkg) }
         )
         listView.adapter = adapter
-        resolveLaunchableGame(null, null, games)?.let { selectGame(it) }
+        val initialSelection = resolveLaunchableGame(null, games)
+        if (initialSelection != null) renderSelectedGame(initialSelection) else renderNoGameSelection()
 
         findViewById<TextView>(R.id.btn_add_game).setOnClickListener {
             showGameManagerDialog()
@@ -255,19 +256,22 @@ class MainActivity : AppCompatActivity() {
         RustBridge.nativeSortPackageNames(GameListStore.getGames(this).toTypedArray()).toList()
 
     private fun resolveLaunchableGame(
-        currentSelected: String?,
         preferredPackage: String?,
         packages: Iterable<String>
     ): String? {
-        // PackageManager supplies launchable candidates; Rust resolves selection priority.
+        // PackageManager supplies launchable candidates; Rust resolves and commits selection atomically.
         val launchable = packages.filter {
             packageManager.getLaunchIntentForPackage(it) != null
         }.toTypedArray()
-        return RustBridge.nativeResolveGameSelection(currentSelected, preferredPackage, launchable)
+        return RustBridge.nativeResolveAndSetGameSelection(preferredPackage, launchable)
     }
 
     private fun clearGameSelection() {
         RustBridge.nativeSetSelectedGame(null)
+        renderNoGameSelection()
+    }
+
+    private fun renderNoGameSelection() {
         findViewById<ImageView>(R.id.showcase_icon).setImageDrawable(null)
         findViewById<ImageView>(R.id.showcase_backdrop).setImageDrawable(null)
         findViewById<TextView>(R.id.showcase_name).text = "Chưa chọn game"
@@ -276,15 +280,19 @@ class MainActivity : AppCompatActivity() {
     private fun removeGame(pkg: String, refreshMainList: Boolean = true) {
         GameListStore.removeGame(this, pkg)
         if (selectedGame == pkg) {
-            val nextGame = resolveLaunchableGame(null, null, GameListStore.getGames(this))
-            if (nextGame != null) selectGame(nextGame) else clearGameSelection()
+            val nextGame = resolveLaunchableGame(null, GameListStore.getGames(this))
+            if (nextGame != null) renderSelectedGame(nextGame) else renderNoGameSelection()
         }
         if (refreshMainList) refreshList()
     }
 
-    /** Đưa 1 game lên khung showcase trung tâm. */
+    /** User-driven selection updates Rust state, then renders the Android showcase. */
     private fun selectGame(pkg: String) {
         RustBridge.nativeSetSelectedGame(pkg)
+        renderSelectedGame(pkg)
+    }
+
+    private fun renderSelectedGame(pkg: String) {
         val icon = findViewById<ImageView>(R.id.showcase_icon)
         val backdrop = findViewById<ImageView>(R.id.showcase_backdrop)
         val name = findViewById<TextView>(R.id.showcase_name)
@@ -773,14 +781,12 @@ class MainActivity : AppCompatActivity() {
                 GameListStore.addGame(this, app.packageName)
                 val currentlySelected = selectedGame
                 val nextSelection = resolveLaunchableGame(
-                    currentlySelected,
                     app.packageName,
                     GameListStore.getGames(this)
                 )
-                if (nextSelection != null && nextSelection != currentlySelected) {
-                    selectGame(nextSelection)
-                } else if (nextSelection == null && currentlySelected != null) {
-                    clearGameSelection()
+                if (nextSelection != currentlySelected) {
+                    if (nextSelection != null) renderSelectedGame(nextSelection)
+                    else renderNoGameSelection()
                 }
                 dialogView.post { refreshBothLists() }
             }

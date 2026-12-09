@@ -38,7 +38,7 @@ object RustBridge {
     external fun nativeSetSelectedGame(packageName: String?)
     external fun nativeGetSelectedGame(): String?
     external fun nativeSortPackageNames(packages: Array<String>): Array<String>
-    external fun nativeResolveGameSelection(currentSelected: String?, preferredPackage: String?, launchableCandidates: Array<String>): String?
+    external fun nativeResolveAndSetGameSelection(preferredPackage: String?, launchableCandidates: Array<String>): String?
     external fun nativeFilterAppIndexes(packages: Array<String>, labels: Array<String>, query: String): IntArray
     external fun nativeGetGameMembership(context: Context, packages: Array<String>): BooleanArray
     external fun nativePartitionGameIndexes(context: Context, packages: Array<String>): IntArray?
