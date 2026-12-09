@@ -65,6 +65,12 @@ pub fn next_dnd_filter(current_filter: i32) -> i32 {
     if current_filter == 1 { 3 } else { 1 }
 }
 
+/// True for Android's active quiet modes: PRIORITY, NONE or ALARMS.
+/// ALL and UNKNOWN are treated as not enabled.
+pub fn dnd_filter_enabled(current_filter: i32) -> bool {
+    matches!(current_filter, 2 | 3 | 4)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -119,5 +125,14 @@ mod tests {
         assert_eq!(next_dnd_filter(3), 1);
         assert_eq!(next_dnd_filter(2), 1);
         assert_eq!(next_dnd_filter(4), 1);
+    }
+    #[test]
+    fn dnd_status_recognizes_each_active_quiet_mode() {
+        assert!(!dnd_filter_enabled(0));
+        assert!(!dnd_filter_enabled(1));
+        assert!(dnd_filter_enabled(2));
+        assert!(dnd_filter_enabled(3));
+        assert!(dnd_filter_enabled(4));
+        assert!(!dnd_filter_enabled(5));
     }
 }

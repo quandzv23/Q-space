@@ -25,6 +25,7 @@ object RustBridge {
     external fun nativeOverlayProfile(state: Int): Int
     external fun nativeCurrentProfile(): Int
     external fun nativeNextDndFilter(currentFilter: Int): Int
+    external fun nativeDndFilterEnabled(currentFilter: Int): Boolean
     external fun nativeComputeOverlayMetrics(screenWidth: Int, screenHeight: Int, density: Float): IntArray
     external fun nativeClassifyEdgeGesture(dx: Float, dy: Float, currentAxis: Int): Int
     external fun nativeClampEdgeTabY(startY: Int, deltaY: Float, screenHeight: Int, tabHeight: Int): Int

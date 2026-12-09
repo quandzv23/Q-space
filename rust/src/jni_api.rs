@@ -679,6 +679,15 @@ pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeNextDndFilt
 }
 
 #[no_mangle]
+pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeDndFilterEnabled(
+    _env: JNIEnv<'_>,
+    _this: JObject<'_>,
+    current_filter: jint,
+) -> jboolean {
+    if ui::dnd_filter_enabled(current_filter) { JNI_TRUE } else { JNI_FALSE }
+}
+
+#[no_mangle]
 pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeComputeOverlayMetrics(
     mut env: JNIEnv<'_>,
     _this: JObject<'_>,

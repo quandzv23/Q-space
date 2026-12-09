@@ -238,10 +238,11 @@ class OverlayBubbleService : Service() {
         if (panelView != null) return
         val view = LayoutInflater.from(this).inflate(R.layout.sidebar_panel, null)
         val notificationManager = getSystemService(NotificationManager::class.java)
-        setOverlayFlag(
-            OverlayUiAction.SET_DND,
-            notificationManager.currentInterruptionFilter == NotificationManager.INTERRUPTION_FILTER_NONE
+        val initialDndOn = RustBridge.nativeDndFilterEnabled(
+            notificationManager.currentInterruptionFilter
         )
+        setOverlayFlag(OverlayUiAction.SET_DND, initialDndOn)
+        renderDndState(view.findViewById(R.id.dnd_state), initialDndOn)
         panelView = view
 
         val params = WindowManager.LayoutParams(
@@ -394,6 +395,14 @@ class OverlayBubbleService : Service() {
         }
     }
 
+    private fun renderDndState(stateLabel: TextView, enabled: Boolean) {
+        stateLabel.text = if (enabled) "Bật" else "Tắt"
+        stateLabel.setTextColor(
+            if (enabled) resources.getColor(R.color.accent_amber, theme)
+            else resources.getColor(R.color.text_secondary, theme)
+        )
+    }
+
     private fun toggleDnd(panel: View) {
         val nm = getSystemService(NotificationManager::class.java)
         val stateLabel = panel.findViewById<TextView>(R.id.dnd_state)
@@ -408,13 +417,9 @@ class OverlayBubbleService : Service() {
             Toast.makeText(this, "Không thể đổi trạng thái Không làm phiền", Toast.LENGTH_SHORT).show()
             return
         }
-        val isOn = newFilter == NotificationManager.INTERRUPTION_FILTER_NONE
+        val isOn = RustBridge.nativeDndFilterEnabled(newFilter)
         setOverlayFlag(OverlayUiAction.SET_DND, isOn)
-        stateLabel.text = if (isOn) "Bật" else "Tắt"
-        stateLabel.setTextColor(
-            if (isOn) resources.getColor(R.color.accent_amber, theme)
-            else resources.getColor(R.color.text_secondary, theme)
-        )
+        renderDndState(stateLabel, isOn)
     }
 
     /** Chạy ghi sysfs ở thread nền (tránh treo UI), rồi phản hồi thật lên panel + Toast. */
