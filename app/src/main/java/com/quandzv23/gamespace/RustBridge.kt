@@ -17,6 +17,10 @@ object RustBridge {
     external fun nativeClearBackgroundApps(ownPackage: String, currentGamePackage: String?): Int
     external fun nativeEvaluateForegroundApp(context: Context, activePackage: String, currentGamePackage: String?, ownPackage: String): Int
 
+    external fun nativeReduceOverlayState(state: Int, action: Int, value: Int): Int
+    external fun nativeOverlayFlag(state: Int, flag: Int): Boolean
+    external fun nativeOverlayProfile(state: Int): Int
+
     external fun nativeGetBoolean(context: Context, storeId: Int, keyId: Int, defaultValue: Boolean): Boolean
     external fun nativePutBoolean(context: Context, storeId: Int, keyId: Int, value: Boolean): Boolean
     external fun nativeGetInt(context: Context, storeId: Int, keyId: Int, defaultValue: Int): Int

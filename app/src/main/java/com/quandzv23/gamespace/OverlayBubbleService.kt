@@ -31,6 +31,20 @@ import kotlin.math.abs
  */
 class OverlayBubbleService : Service() {
 
+    private object OverlayUiFlag {
+        const val PANEL_OPEN = 0
+    }
+
+    private object OverlayUiAction {
+        const val SET_PANEL_OPEN = 1
+        const val SET_DND = 2
+        const val SET_TOUCH_LOCK = 3
+        const val SET_CALL_BLOCK = 4
+        const val SET_WIFI_OPTIMIZATION = 5
+        const val SET_PROFILE = 6
+    }
+
+
     private lateinit var windowManager: WindowManager
     private var tabView: View? = null
     private var panelView: View? = null
@@ -49,9 +63,24 @@ class OverlayBubbleService : Service() {
     // hệ thống sẽ cho cả process ngủ theo màn hình, auto-click/game sẽ đứng luôn.
     private var screenOffWakeLock: PowerManager.WakeLock? = null
     private var screenOnReceiver: BroadcastReceiver? = null
-    private var isPanelOpen = false
+    // The overlay's UI state machine is Rust-owned; this Int is only its opaque JNI handle.
+    private var overlayState: Int = 0
+    private val isPanelOpen: Boolean
+        get() = RustBridge.nativeOverlayFlag(overlayState, OverlayUiFlag.PANEL_OPEN)
+    private val currentProfile: PerfProfileManager.Profile
+        get() = when (RustBridge.nativeOverlayProfile(overlayState)) {
+            1 -> PerfProfileManager.Profile.PERFORMANCE
+            2 -> PerfProfileManager.Profile.BATTERY_SAVER
+            else -> PerfProfileManager.Profile.BALANCED
+        }
 
-    private var currentProfile: PerfProfileManager.Profile = PerfProfileManager.Profile.BALANCED
+    private fun setOverlayState(action: Int, value: Int) {
+        overlayState = RustBridge.nativeReduceOverlayState(overlayState, action, value)
+    }
+
+    private fun setOverlayFlag(action: Int, enabled: Boolean) {
+        setOverlayState(action, if (enabled) 1 else 0)
+    }
     private var targetPackage: String? = null
 
     private var panelStatsHandler: Handler? = null
@@ -67,6 +96,11 @@ class OverlayBubbleService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        overlayState = 0
+        setOverlayFlag(OverlayUiAction.SET_TOUCH_LOCK, SettingsStore.isTouchLockEnabled(this))
+        setOverlayFlag(OverlayUiAction.SET_CALL_BLOCK, SettingsStore.isCallBlockEnabled(this))
+        setOverlayFlag(OverlayUiAction.SET_WIFI_OPTIMIZATION, SettingsStore.isWifiOptimizeEnabled(this))
+        setOverlayState(OverlayUiAction.SET_PROFILE, PerfProfileManager.Profile.BALANCED.ordinal)
         windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         refreshScreenMetrics()
         addEdgeTab()
@@ -201,6 +235,11 @@ class OverlayBubbleService : Service() {
     private fun ensurePanelAdded() {
         if (panelView != null) return
         val view = LayoutInflater.from(this).inflate(R.layout.sidebar_panel, null)
+        val notificationManager = getSystemService(NotificationManager::class.java)
+        setOverlayFlag(
+            OverlayUiAction.SET_DND,
+            notificationManager.currentInterruptionFilter == NotificationManager.INTERRUPTION_FILTER_NONE
+        )
         panelView = view
 
         val params = WindowManager.LayoutParams(
@@ -234,6 +273,7 @@ class OverlayBubbleService : Service() {
             view.findViewById(R.id.touchlock_state),
             SettingsStore.isTouchLockEnabled(this)
         ) { enabled ->
+            setOverlayFlag(OverlayUiAction.SET_TOUCH_LOCK, enabled)
             SettingsStore.setTouchLockEnabled(this, enabled)
             if (enabled) showTouchLock() else hideTouchLock()
         }
@@ -243,6 +283,7 @@ class OverlayBubbleService : Service() {
             view.findViewById(R.id.callblock_state),
             SettingsStore.isCallBlockEnabled(this)
         ) { enabled ->
+            setOverlayFlag(OverlayUiAction.SET_CALL_BLOCK, enabled)
             SettingsStore.setCallBlockEnabled(this, enabled)
         }
 
@@ -251,6 +292,7 @@ class OverlayBubbleService : Service() {
             view.findViewById(R.id.wifi_state),
             SettingsStore.isWifiOptimizeEnabled(this)
         ) { enabled ->
+            setOverlayFlag(OverlayUiAction.SET_WIFI_OPTIMIZATION, enabled)
             SettingsStore.setWifiOptimizeEnabled(this, enabled)
             if (enabled) enableWifiOptimization() else disableWifiOptimization()
         }
@@ -312,14 +354,16 @@ class OverlayBubbleService : Service() {
 
     private fun snapPanelOpen() {
         ensurePanelAdded()
-        animatePanelX(0) { isPanelOpen = true }
+        animatePanelX(0) {
+            setOverlayFlag(OverlayUiAction.SET_PANEL_OPEN, true)
+        }
     }
 
     private fun snapPanelClosed() {
         val pv = panelView ?: return
         stopPanelStatsPolling()
         animatePanelX(-panelWidthPx) {
-            isPanelOpen = false
+            setOverlayFlag(OverlayUiAction.SET_PANEL_OPEN, false)
             try { windowManager.removeView(pv) } catch (e: Exception) { }
             panelView = null
             panelParams = null
@@ -362,6 +406,7 @@ class OverlayBubbleService : Service() {
         }
         nm.setInterruptionFilter(newFilter)
         val isOn = newFilter == NotificationManager.INTERRUPTION_FILTER_NONE
+        setOverlayFlag(OverlayUiAction.SET_DND, isOn)
         stateLabel.text = if (isOn) "Bật" else "Tắt"
         stateLabel.setTextColor(
             if (isOn) resources.getColor(R.color.accent_amber, theme)
@@ -383,7 +428,7 @@ class OverlayBubbleService : Service() {
             val failedNodes = PerfProfileManager.applyGameProfile(profile)
             Handler(Looper.getMainLooper()).post {
                 if (failedNodes.isEmpty()) {
-                    currentProfile = profile
+                    setOverlayState(OverlayUiAction.SET_PROFILE, profile.ordinal)
                     updateProfileHighlight(panel)
                     playTilePunch(tappedTile)
                     feedback.text = "✓ Đã áp dụng lúc " + timeNow()

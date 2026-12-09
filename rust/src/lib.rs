@@ -10,6 +10,7 @@ mod profiles;
 mod sysfs;
 mod settings;
 mod watcher;
+mod ui;
 
 #[cfg(test)]
 mod tests {

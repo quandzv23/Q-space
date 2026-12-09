@@ -1,0 +1,107 @@
+//! Pure Rust reducer for Q-space's overlay presentation state.
+//!
+//! Android owns window attachment, animations and framework APIs. Rust owns the
+//! state transitions so they are deterministic and unit-testable.
+
+const PANEL_OPEN: u32 = 1 << 0;
+const DND_ON: u32 = 1 << 1;
+const TOUCH_LOCK_ON: u32 = 1 << 2;
+const CALL_BLOCK_ON: u32 = 1 << 3;
+const WIFI_OPTIMIZATION_ON: u32 = 1 << 4;
+const PROFILE_SHIFT: u32 = 5;
+const PROFILE_MASK: u32 = 0b11 << PROFILE_SHIFT;
+
+/// Action ids shared with the small Kotlin JNI adapter.
+pub fn reduce_overlay_state(state: i32, action: i32, value: i32) -> i32 {
+    let mut next = state as u32;
+    let enabled = value != 0;
+
+    match action {
+        0 => next ^= PANEL_OPEN, // TogglePanel
+        1 => set_flag(&mut next, PANEL_OPEN, enabled),
+        2 => set_flag(&mut next, DND_ON, enabled),
+        3 => set_flag(&mut next, TOUCH_LOCK_ON, enabled),
+        4 => set_flag(&mut next, CALL_BLOCK_ON, enabled),
+        5 => set_flag(&mut next, WIFI_OPTIMIZATION_ON, enabled),
+        6 if (0..=2).contains(&value) => {
+            next = (next & !PROFILE_MASK) | ((value as u32) << PROFILE_SHIFT);
+        }
+        _ => {}
+    }
+
+    next as i32
+}
+
+fn set_flag(state: &mut u32, flag: u32, enabled: bool) {
+    if enabled {
+        *state |= flag;
+    } else {
+        *state &= !flag;
+    }
+}
+
+/// Stable flag indexes exposed over JNI.
+pub fn overlay_flag_enabled(state: i32, flag: i32) -> bool {
+    let bit = match flag {
+        0 => PANEL_OPEN,
+        1 => DND_ON,
+        2 => TOUCH_LOCK_ON,
+        3 => CALL_BLOCK_ON,
+        4 => WIFI_OPTIMIZATION_ON,
+        _ => return false,
+    };
+    (state as u32 & bit) != 0
+}
+
+pub fn overlay_profile_index(state: i32) -> i32 {
+    ((state as u32 & PROFILE_MASK) >> PROFILE_SHIFT) as i32
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn panel_open_state_is_toggleable_and_settable() {
+        let open = reduce_overlay_state(0, 0, 0);
+        assert!(overlay_flag_enabled(open, 0));
+        let closed = reduce_overlay_state(open, 1, 0);
+        assert!(!overlay_flag_enabled(closed, 0));
+        let reopened = reduce_overlay_state(closed, 1, 1);
+        assert!(overlay_flag_enabled(reopened, 0));
+    }
+
+    #[test]
+    fn overlay_feature_flags_do_not_overwrite_each_other() {
+        let state = reduce_overlay_state(0, 3, 1);
+        let state = reduce_overlay_state(state, 4, 1);
+        let state = reduce_overlay_state(state, 5, 1);
+        assert!(overlay_flag_enabled(state, 2));
+        assert!(overlay_flag_enabled(state, 3));
+        assert!(overlay_flag_enabled(state, 4));
+        assert!(!overlay_flag_enabled(state, 1));
+    }
+
+    #[test]
+    fn feature_flags_can_be_disabled_independently() {
+        let state = reduce_overlay_state(0, 2, 1);
+        let state = reduce_overlay_state(state, 3, 1);
+        let state = reduce_overlay_state(state, 2, 0);
+        assert!(!overlay_flag_enabled(state, 1));
+        assert!(overlay_flag_enabled(state, 2));
+    }
+
+    #[test]
+    fn profile_selection_accepts_only_supported_profiles() {
+        let state = reduce_overlay_state(0, 6, 2);
+        assert_eq!(overlay_profile_index(state), 2);
+        let unchanged = reduce_overlay_state(state, 6, 7);
+        assert_eq!(overlay_profile_index(unchanged), 2);
+    }
+
+    #[test]
+    fn unknown_actions_and_flags_are_safe_noops() {
+        assert_eq!(reduce_overlay_state(17, 99, 1), 17);
+        assert!(!overlay_flag_enabled(17, 99));
+    }
+}

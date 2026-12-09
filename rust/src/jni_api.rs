@@ -4,7 +4,7 @@ use jni::{
     JNIEnv,
 };
 
-use crate::{process, profiles, sysfs};
+use crate::{process, profiles, sysfs, ui};
 
 fn java_string(env: &mut JNIEnv<'_>, value: String) -> jstring {
     env.new_string(value)
@@ -293,4 +293,35 @@ pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeEvaluateFor
         &games,
         &quick_apps,
     ) as jint
+}
+
+
+#[no_mangle]
+pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeReduceOverlayState(
+    _env: JNIEnv<'_>,
+    _this: JObject<'_>,
+    state: jint,
+    action: jint,
+    value: jint,
+) -> jint {
+    ui::reduce_overlay_state(state, action, value)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeOverlayFlag(
+    _env: JNIEnv<'_>,
+    _this: JObject<'_>,
+    state: jint,
+    flag: jint,
+) -> jboolean {
+    if ui::overlay_flag_enabled(state, flag) { JNI_TRUE } else { JNI_FALSE }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeOverlayProfile(
+    _env: JNIEnv<'_>,
+    _this: JObject<'_>,
+    state: jint,
+) -> jint {
+    ui::overlay_profile_index(state)
 }
