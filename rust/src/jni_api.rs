@@ -4,7 +4,7 @@ use jni::{
     JNIEnv,
 };
 
-use crate::{process, profiles, sysfs, ui};
+use crate::{game_state, process, profiles, sysfs, ui};
 
 fn java_string(env: &mut JNIEnv<'_>, value: String) -> jstring {
     env.new_string(value)
@@ -324,4 +324,30 @@ pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeOverlayProf
     state: jint,
 ) -> jint {
     ui::overlay_profile_index(state)
+}
+
+
+#[no_mangle]
+pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeSetSelectedGame(
+    mut env: JNIEnv<'_>,
+    _this: JObject<'_>,
+    package_name: JString<'_>,
+) {
+    let package_name = if package_name.is_null() {
+        None
+    } else {
+        read_java_string(&mut env, &package_name)
+    };
+    game_state::set_selected_game(package_name);
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeGetSelectedGame(
+    mut env: JNIEnv<'_>,
+    _this: JObject<'_>,
+) -> jstring {
+    match game_state::selected_game() {
+        Some(package_name) => java_string(&mut env, package_name),
+        None => std::ptr::null_mut(),
+    }
 }

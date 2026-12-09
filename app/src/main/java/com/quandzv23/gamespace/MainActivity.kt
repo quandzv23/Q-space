@@ -32,7 +32,8 @@ import kotlin.concurrent.thread
 class MainActivity : AppCompatActivity() {
 
     private lateinit var adapter: GameAdapter
-    private var selectedGame: String? = null
+    private val selectedGame: String?
+        get() = RustBridge.nativeGetSelectedGame()
     private var introPlayer: ExoPlayer? = null
     // View của dialog "Cài đặt" đang mở (null nếu đang đóng) — các hàm xử lý video/root/
     // đa nhiệm cần tìm view CON BÊN TRONG dialog này thay vì tìm trên Activity gốc, vì
@@ -82,6 +83,8 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
+        // Preserve the previous Activity lifecycle semantics: selection starts empty.
+        RustBridge.nativeSetSelectedGame(null)
 
         if (SettingsStore.getIntroPlayed(this)) {
             // Đã phát trong phiên hiện tại (chưa bị vuốt khỏi Recents kể từ lần phát trước)
@@ -249,7 +252,7 @@ class MainActivity : AppCompatActivity() {
 
     /** Đưa 1 game lên khung showcase trung tâm. */
     private fun selectGame(pkg: String) {
-        selectedGame = pkg
+        RustBridge.nativeSetSelectedGame(pkg)
         val icon = findViewById<ImageView>(R.id.showcase_icon)
         val backdrop = findViewById<ImageView>(R.id.showcase_backdrop)
         val name = findViewById<TextView>(R.id.showcase_name)

@@ -11,6 +11,7 @@ mod sysfs;
 mod settings;
 mod watcher;
 mod ui;
+mod game_state;
 
 #[cfg(test)]
 mod tests {

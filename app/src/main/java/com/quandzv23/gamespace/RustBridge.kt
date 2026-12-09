@@ -20,6 +20,8 @@ object RustBridge {
     external fun nativeReduceOverlayState(state: Int, action: Int, value: Int): Int
     external fun nativeOverlayFlag(state: Int, flag: Int): Boolean
     external fun nativeOverlayProfile(state: Int): Int
+    external fun nativeSetSelectedGame(packageName: String?)
+    external fun nativeGetSelectedGame(): String?
 
     external fun nativeGetBoolean(context: Context, storeId: Int, keyId: Int, defaultValue: Boolean): Boolean
     external fun nativePutBoolean(context: Context, storeId: Int, keyId: Int, value: Boolean): Boolean
