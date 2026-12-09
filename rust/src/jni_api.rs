@@ -462,15 +462,6 @@ pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeOverlayFlag
 }
 
 #[no_mangle]
-pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeOverlayProfile(
-    _env: JNIEnv<'_>,
-    _this: JObject<'_>,
-    state: jint,
-) -> jint {
-    ui::overlay_profile_index(state)
-}
-
-#[no_mangle]
 pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeCurrentProfile(
     _env: JNIEnv<'_>,
     _this: JObject<'_>,

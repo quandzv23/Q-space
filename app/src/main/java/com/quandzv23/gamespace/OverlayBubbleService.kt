@@ -44,7 +44,6 @@ class OverlayBubbleService : Service() {
         const val SET_TOUCH_LOCK = 3
         const val SET_CALL_BLOCK = 4
         const val SET_WIFI_OPTIMIZATION = 5
-        const val SET_PROFILE = 6
     }
 
 
@@ -70,8 +69,9 @@ class OverlayBubbleService : Service() {
     private var overlayState: Int = 0
     private val isPanelOpen: Boolean
         get() = RustBridge.nativeOverlayFlag(overlayState, OverlayUiFlag.PANEL_OPEN)
+    // The profile engine is the single source of truth; watcher and overlay share it.
     private val currentProfile: PerfProfileManager.Profile
-        get() = when (RustBridge.nativeOverlayProfile(overlayState)) {
+        get() = when (RustBridge.nativeCurrentProfile()) {
             1 -> PerfProfileManager.Profile.PERFORMANCE
             2 -> PerfProfileManager.Profile.BATTERY_SAVER
             else -> PerfProfileManager.Profile.BALANCED
@@ -103,7 +103,6 @@ class OverlayBubbleService : Service() {
         setOverlayFlag(OverlayUiAction.SET_TOUCH_LOCK, SettingsStore.isTouchLockEnabled(this))
         setOverlayFlag(OverlayUiAction.SET_CALL_BLOCK, SettingsStore.isCallBlockEnabled(this))
         setOverlayFlag(OverlayUiAction.SET_WIFI_OPTIMIZATION, SettingsStore.isWifiOptimizeEnabled(this))
-        setOverlayState(OverlayUiAction.SET_PROFILE, RustBridge.nativeCurrentProfile())
         windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         refreshScreenMetrics()
         addEdgeTab()
@@ -456,7 +455,6 @@ class OverlayBubbleService : Service() {
             val failedNodes = PerfProfileManager.applyGameProfile(profile)
             Handler(Looper.getMainLooper()).post {
                 if (failedNodes.isEmpty()) {
-                    setOverlayState(OverlayUiAction.SET_PROFILE, profile.ordinal)
                     updateProfileHighlight(panel)
                     playTilePunch(tappedTile)
                     feedback.text = "✓ Đã áp dụng lúc " + timeNow()

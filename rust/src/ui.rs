@@ -8,8 +8,6 @@ const DND_ON: u32 = 1 << 1;
 const TOUCH_LOCK_ON: u32 = 1 << 2;
 const CALL_BLOCK_ON: u32 = 1 << 3;
 const WIFI_OPTIMIZATION_ON: u32 = 1 << 4;
-const PROFILE_SHIFT: u32 = 5;
-const PROFILE_MASK: u32 = 0b11 << PROFILE_SHIFT;
 
 /// Action ids shared with the small Kotlin JNI adapter.
 pub fn reduce_overlay_state(state: i32, action: i32, value: i32) -> i32 {
@@ -23,9 +21,6 @@ pub fn reduce_overlay_state(state: i32, action: i32, value: i32) -> i32 {
         3 => set_flag(&mut next, TOUCH_LOCK_ON, enabled),
         4 => set_flag(&mut next, CALL_BLOCK_ON, enabled),
         5 => set_flag(&mut next, WIFI_OPTIMIZATION_ON, enabled),
-        6 if (0..=2).contains(&value) => {
-            next = (next & !PROFILE_MASK) | ((value as u32) << PROFILE_SHIFT);
-        }
         _ => {}
     }
 
@@ -51,10 +46,6 @@ pub fn overlay_flag_enabled(state: i32, flag: i32) -> bool {
         _ => return false,
     };
     (state as u32 & bit) != 0
-}
-
-pub fn overlay_profile_index(state: i32) -> i32 {
-    ((state as u32 & PROFILE_MASK) >> PROFILE_SHIFT) as i32
 }
 
 /// Android NotificationManager interruption filters:
@@ -106,16 +97,10 @@ mod tests {
     }
 
     #[test]
-    fn profile_selection_accepts_only_supported_profiles() {
-        let state = reduce_overlay_state(0, 6, 2);
-        assert_eq!(overlay_profile_index(state), 2);
-        let unchanged = reduce_overlay_state(state, 6, 7);
-        assert_eq!(overlay_profile_index(unchanged), 2);
-    }
-
-    #[test]
-    fn unknown_actions_and_flags_are_safe_noops() {
+    fn unknown_actions_and_profile_action_are_safe_noops() {
         assert_eq!(reduce_overlay_state(17, 99, 1), 17);
+        // Profile state belongs to profiles.rs, not the overlay feature bitset.
+        assert_eq!(reduce_overlay_state(17, 6, 2), 17);
         assert!(!overlay_flag_enabled(17, 99));
     }
 

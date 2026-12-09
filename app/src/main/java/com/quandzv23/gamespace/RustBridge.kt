@@ -25,7 +25,7 @@ object RustBridge {
     external fun nativeReduceOverlayState(state: Int, action: Int, value: Int): Int
     external fun nativeToggleOverlayState(state: Int, action: Int): Int
     external fun nativeOverlayFlag(state: Int, flag: Int): Boolean
-    external fun nativeOverlayProfile(state: Int): Int
+
     external fun nativeCurrentProfile(): Int
     external fun nativeNextDndFilter(currentFilter: Int): Int
     external fun nativeDndFilterEnabled(currentFilter: Int): Boolean
