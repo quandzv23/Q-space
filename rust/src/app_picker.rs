@@ -85,6 +85,27 @@ pub fn game_membership(packages: &[String], games: &[String]) -> Vec<bool> {
         .collect()
 }
 
+/// Pack filtered app indexes into two groups using the membership snapshot.
+/// Layout: [added_count, added_indexes..., available_indexes...].
+pub fn partition_game_indexes(membership: &[bool]) -> Vec<i32> {
+    let added_count = membership.iter().filter(|included| **included).count();
+    let mut result = Vec::with_capacity(membership.len() + 1);
+    result.push(added_count as i32);
+
+    for wanted in [true, false] {
+        result.extend(
+            membership
+                .iter()
+                .enumerate()
+                .filter_map(|(index, included)| {
+                    if *included == wanted { Some(index as i32) } else { None }
+                }),
+        );
+    }
+    result
+}
+
+
 #[cfg(test)]
 mod membership_tests {
     use super::*;
@@ -98,6 +119,21 @@ mod membership_tests {
         ];
         let games = vec!["pkg.game".to_owned(), "pkg.video".to_owned()];
         assert_eq!(game_membership(&packages, &games), vec![false, true, true]);
+    }
+
+    #[test]
+    fn partition_packs_added_then_available_indexes_in_input_order() {
+        assert_eq!(
+            partition_game_indexes(&[false, true, true, false]),
+            vec![2, 1, 2, 0, 3]
+        );
+    }
+
+    #[test]
+    fn partition_handles_empty_and_single_group_inputs() {
+        assert_eq!(partition_game_indexes(&[]), vec![0]);
+        assert_eq!(partition_game_indexes(&[true, true]), vec![2, 0, 1]);
+        assert_eq!(partition_game_indexes(&[false, false]), vec![0, 0, 1]);
     }
 
     #[test]

@@ -40,6 +40,7 @@ object RustBridge {
     external fun nativeFirstSortedPackage(packages: Array<String>): String?
     external fun nativeFilterAppIndexes(packages: Array<String>, labels: Array<String>, query: String): IntArray
     external fun nativeGetGameMembership(context: Context, packages: Array<String>): BooleanArray
+    external fun nativePartitionGameIndexes(context: Context, packages: Array<String>): IntArray?
 
     external fun nativeGetBoolean(context: Context, storeId: Int, keyId: Int, defaultValue: Boolean): Boolean
     external fun nativePutBoolean(context: Context, storeId: Int, keyId: Int, value: Boolean): Boolean

@@ -598,6 +598,32 @@ pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeGetGameMemb
 }
 
 
+/// Partition the filtered package list into added and available indexes in Rust.
+/// The packed result layout is [added_count, added_indexes..., available_indexes...].
+#[no_mangle]
+pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativePartitionGameIndexes<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    context: JObject<'local>,
+    packages: JObjectArray<'local>,
+) -> jintArray {
+    let packages = match read_java_string_array(&mut env, &packages) {
+        Some(values) => values,
+        None => return std::ptr::null_mut(),
+    };
+    let games = read_pref_set(&mut env, &context, 1, 0).unwrap_or_default();
+    let membership = app_picker::game_membership(&packages, &games);
+    let packed = app_picker::partition_game_indexes(&membership);
+    let array = match env.new_int_array(packed.len() as jint) {
+        Ok(value) => value,
+        Err(_) => return std::ptr::null_mut(),
+    };
+    if env.set_int_array_region(&array, 0, &packed).is_err() {
+        return std::ptr::null_mut();
+    }
+    array.into_raw()
+}
+
 /// Save a newly selected video and update URI, rotation, enabled state and history
 /// through a single SharedPreferences editor.
 #[no_mangle]

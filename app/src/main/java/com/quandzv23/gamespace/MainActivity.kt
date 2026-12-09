@@ -716,9 +716,24 @@ class MainActivity : AppCompatActivity() {
             )
             val filtered = filteredIndexes.asSequence().mapNotNull { index -> allApps.getOrNull(index) }.toList()
             val filteredPackages = filtered.map { it.packageName }.toTypedArray()
-            val membership = RustBridge.nativeGetGameMembership(this, filteredPackages)
-            val added = filtered.filterIndexed { index, _ -> membership.getOrElse(index) { false } }
-            val available = filtered.filterIndexed { index, _ -> !membership.getOrElse(index) { false } }
+            val partition = RustBridge.nativePartitionGameIndexes(this, filteredPackages)
+            val partitionIsValid = partition != null &&
+                partition.size == filtered.size + 1 &&
+                partition[0] in 0..filtered.size &&
+                partition.drop(1).toSet() == filtered.indices.toSet()
+
+            val added: List<android.content.pm.ApplicationInfo>
+            val available: List<android.content.pm.ApplicationInfo>
+            if (partitionIsValid) {
+                val split = 1 + partition!![0]
+                added = (1 until split).mapNotNull { index -> filtered.getOrNull(partition[index]) }
+                available = (split until partition.size).mapNotNull { index -> filtered.getOrNull(partition[index]) }
+            } else {
+                // Keep the previous JNI membership route as a safe fallback if packing fails.
+                val membership = RustBridge.nativeGetGameMembership(this, filteredPackages)
+                added = filtered.filterIndexed { index, _ -> membership.getOrElse(index) { false } }
+                available = filtered.filterIndexed { index, _ -> !membership.getOrElse(index) { false } }
+            }
             addedAdapter.submit(added)
             availableAdapter.submit(available)
             addedLabel.text = "Đã thêm ${added.size} game"
