@@ -748,7 +748,6 @@ class MainActivity : AppCompatActivity() {
             pm.getInstalledApplications(0)
         }
             .filter { pm.getLaunchIntentForPackage(it.packageName) != null }
-            .sortedBy { pm.getApplicationLabel(it).toString() }
 
         val dialogView = layoutInflater.inflate(R.layout.dialog_app_picker, null)
         val recyclerView = dialogView.findViewById<RecyclerView>(R.id.picker_list)

@@ -15,7 +15,19 @@ class AppPickerAdapter(
     private val onPick: (ApplicationInfo) -> Unit
 ) : RecyclerView.Adapter<AppPickerAdapter.ViewHolder>() {
 
-    private var filtered: List<ApplicationInfo> = allApps
+    private val appPackages: Array<String> = allApps.map { it.packageName }.toTypedArray()
+    private val appLabels: Array<String> = allApps.map {
+        packageManager.getApplicationLabel(it).toString()
+    }.toTypedArray()
+
+    private var filtered: List<ApplicationInfo> = filterWithRust("")
+
+    private fun filterWithRust(query: String): List<ApplicationInfo> {
+        val indexes = RustBridge.nativeFilterAppIndexes(appPackages, appLabels, query)
+        return indexes.asSequence()
+            .mapNotNull { index -> allApps.getOrNull(index) }
+            .toList()
+    }
 
     class ViewHolder(view: View) : RecyclerView.ViewHolder(view) {
         val icon: ImageView = view.findViewById(R.id.picker_item_icon)
@@ -24,15 +36,7 @@ class AppPickerAdapter(
     }
 
     fun filter(query: String) {
-        filtered = if (query.isBlank()) {
-            allApps
-        } else {
-            allApps.filter {
-                packageManager.getApplicationLabel(it).toString()
-                    .contains(query, ignoreCase = true) ||
-                    it.packageName.contains(query, ignoreCase = true)
-            }
-        }
+        filtered = filterWithRust(query)
         notifyDataSetChanged()
     }
 
