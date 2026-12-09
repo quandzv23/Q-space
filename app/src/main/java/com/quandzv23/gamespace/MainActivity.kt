@@ -678,7 +678,7 @@ class MainActivity : AppCompatActivity() {
                 appLabels,
                 currentQuery
             )
-            val filtered = filteredIndexes.mapNotNull { index -> allApps.getOrNull(index) }
+            val filtered = filteredIndexes.asSequence().mapNotNull { index -> allApps.getOrNull(index) }.toList()
             val filteredPackages = filtered.map { it.packageName }.toTypedArray()
             val membership = RustBridge.nativeGetGameMembership(this, filteredPackages)
             val added = filtered.filterIndexed { index, _ -> membership.getOrElse(index) { false } }
