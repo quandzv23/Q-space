@@ -246,7 +246,7 @@ pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeHasStringSe
     if found{JNI_TRUE}else{JNI_FALSE}
 }
 #[no_mangle]
-pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeGetVideoHistory<'local>(mut env:JNIEnv<'_>, _this:JObject<'_>, context:JObject<'_>)->jobjectArray {
+pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeGetVideoHistory<'local>(mut env:JNIEnv<'local>, _this:JObject<'local>, context:JObject<'local>)->jobjectArray {
     let raw=read_pref_string(&mut env,&context,0,1).unwrap_or_default();
     let mut values=Vec::new();
     for (uri,rotation) in crate::settings::parse_video_history(&raw){values.push(uri);values.push(rotation.to_string())}
