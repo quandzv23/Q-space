@@ -1,67 +1,66 @@
-# Game Space cho A21s
+# Q-space
 
-Skeleton app "Game Space" kiểu crDroid/AxionAOSP/Infinity-X, chạy được trên ROM
-đã build sẵn (không cần source AOSP), dùng root từ KernelSU sẵn có trên Atlas
-kernel để chỉnh sysfs hiệu năng theo từng game.
+Q-space is an Android game-space utility with game detection, floating controls,
+per-game performance profiles, multitasking shortcuts and device telemetry.
 
-## Kiến trúc
+The `rust-port` branch is the Rust migration track. The default `main` branch
+remains unchanged while the native core and Android compatibility layer are
+migrated and validated.
 
-- `MainActivity` — thêm/xóa app vào danh sách "game", xin quyền (usage access,
-  overlay, root).
-- `GameWatcherService` — foreground service, poll app đang hiển thị mỗi giây
-  qua `UsageStatsManager`, so với danh sách game.
-- `OverlayBubbleService` — bong bóng nổi kéo-thả được, mở ra panel với 3 nút:
-  chặn thông báo (DND), hiệu năng cao, tiết kiệm pin.
-- `PerfProfileManager` — ghi/khôi phục sysfs (governor CPU, tần số GPU) qua
-  `libsu`, dùng quyền root do KernelSU cấp.
+## Rust migration architecture
 
-## Việc cần làm trước khi build thật
+- **Rust workspace (`rust/`)**: root command execution, CPU/GPU telemetry,
+  sysfs reads/writes, profile policy, frequency selection, write/read-back
+  verification and safe package-process management.
+- **JNI boundary (`RustBridge.kt`)**: a deliberately small adapter exposing
+  Rust operations to Android components.
+- **Android compatibility layer**: currently retains framework-bound Activity,
+  foreground Service, overlay WindowManager, UsageStats, notification policy,
+  Wi-Fi lock, telephony, media and package-manager integration. Those APIs are
+  Android-owned and are being migrated behind thinner adapters.
+- **Build**: Gradle invokes `cargo-ndk`; GitHub Actions tests the Rust crate and
+  packages the Android APK for ARM64 and ARMv7.
 
-1. **Đường dẫn sysfs đã xác nhận qua Termux trên chính máy A21s của bạn**:
-   - CPU: `policy0` (cluster Little) và `policy4` (cluster big) dưới
-     `/sys/devices/system/cpu/cpufreq/`
-   - GPU: `/sys/kernel/gpu/gpu_max_clock` và `/sys/kernel/gpu/gpu_governor`
+## Rust core currently owns
 
-   Còn 2 việc cần làm thủ công trước khi build:
-   - Kiểm tra giá trị hợp lệ của `gpu_governor` (chạy
-     `cat /sys/kernel/gpu/gpu_available_governor` — nếu không có chuỗi
-     `"performance"` trong danh sách, sửa lại `applyGameProfile()` cho khớp
-     tên governor thật).
-   - Xác nhận `scaling_max_freq` tối đa hợp lệ cho `policy0`
-     (little cluster) bằng `cat policy0/scaling_available_frequencies` —
-     `1600000` trong code hiện là đoán, không phải số đã xác nhận.
+- KernelSU root availability checks via `su`.
+- CPU usage sampling from `/proc/stat`.
+- GPU busy telemetry from `/sys/kernel/gpu/gpu_busy`.
+- CPU/GPU performance, balanced and battery-saver profile policy.
+- CPU available-frequency discovery and nearest-step selection.
+- Sysfs writes with read-back verification and bounded retries.
+- Background app cleanup with keyboard, active-game, Q-space and media-app
+  exclusions.
+- Process liveness checks and screen-off key event.
 
-2. **Sinh Gradle wrapper** (chưa có sẵn trong skeleton này) — trong Codespaces:
-   ```
-   gradle wrapper --gradle-version 8.7
-   ```
-   rồi commit `gradlew`, `gradlew.bat`, `gradle/wrapper/*` vào repo. CI trong
-   `.github/workflows/build.yml` cần các file này để chạy `./gradlew`.
+## Build requirements
 
-3. **Icon app** — manifest đang dùng icon hệ thống tạm
-   (`@android:drawable/sym_def_app_icon`). Thay bằng `mipmap/ic_launcher` khi
-   có icon riêng.
+- JDK 17
+- Android SDK and NDK 26.3.11579264
+- Rust stable with targets `aarch64-linux-android` and
+  `armv7-linux-androideabi`
+- `cargo-ndk`
+- Gradle wrapper (already tracked in this repository)
 
-## Cấp quyền root cho app (KernelSU)
+Build and test:
 
-Sau khi cài APK, mở **KernelSU Manager** trên máy → cấp quyền Superuser cho
-`com.quandzv23.gamespace`. Không cấp thì mọi lệnh ghi sysfs trong
-`PerfProfileManager` sẽ thất bại âm thầm (không crash, chỉ không áp dụng).
+```sh
+cargo test --manifest-path rust/Cargo.toml
+./gradlew assembleDebug
+```
 
-## Cài đặt
+The Android Gradle `preBuild` task compiles the Rust shared library and places
+it in `app/src/main/jniLibs` before APK packaging.
 
-APK build ra không cần patch ROM hay đóng gói Magisk module — cài như app
-thường (`adb install app-debug.apk`), rồi cấp 3 quyền khi được yêu cầu lúc mở
-app lần đầu: usage access, hiển thị đè lên ứng dụng khác, root.
+## Migration status
 
-Nếu muốn app khởi động cùng máy tự động bật theo dõi nền, có thể thêm
-`BroadcastReceiver` lắng nghe `BOOT_COMPLETED` (chưa có trong skeleton này).
+This is an incremental migration, not a claim that every UI class is Rust yet.
+The existing Android screens and framework-bound services remain in place until
+their replacements can preserve current behavior. The next migration stages
+are: (1) move state/settings and game-selection policy into Rust, (2) replace
+the Activity screen with a Rust UI, (3) move overlay presentation to a native
+rendering surface while retaining the minimum WindowManager adapter, and
+(4) reduce Android service classes to framework lifecycle/API glue.
 
-## Giới hạn hiện tại (chưa xử lý)
-
-- Chưa có khóa độ sáng màn hình trong game (cần `WRITE_SETTINGS` +
-  `Settings.System.SCREEN_BRIGHTNESS`).
-- Chưa có nút ghi màn hình (`MediaProjection`).
-- Poll foreground app mỗi giây tốn pin nhẹ — có thể chuyển sang lắng nghe qua
-  `AccessibilityService` nếu muốn tức thời hơn và ít poll hơn, đánh đổi lại là
-  phải xin quyền Accessibility (dễ bị Play Protect/OEM cảnh báo hơn).
+Do not merge this branch into `main` until Rust tests, Android builds and
+device-side regression tests pass on the Galaxy A21s / Atlas Kernel.
