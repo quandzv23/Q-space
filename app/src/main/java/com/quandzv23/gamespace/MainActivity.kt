@@ -693,8 +693,10 @@ class MainActivity : AppCompatActivity() {
                 currentQuery
             )
             val filtered = filteredIndexes.mapNotNull { index -> allApps.getOrNull(index) }
-            val added = filtered.filter { GameListStore.isGame(this, it.packageName) }
-            val available = filtered.filter { !GameListStore.isGame(this, it.packageName) }
+            val filteredPackages = filtered.map { it.packageName }.toTypedArray()
+            val membership = RustBridge.nativeGetGameMembership(this, filteredPackages)
+            val added = filtered.filterIndexed { index, _ -> membership.getOrElse(index) { false } }
+            val available = filtered.filterIndexed { index, _ -> !membership.getOrElse(index) { false } }
             // DEBUG TẠM
             Toast.makeText(this, "refreshBothLists() chạy — Đã thêm: ${added.size}", Toast.LENGTH_SHORT).show()
             addedAdapter.submit(added)

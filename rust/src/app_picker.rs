@@ -73,3 +73,36 @@ mod tests {
         assert_eq!(filter_sorted_indexes(&packages, &labels, ""), vec![0]);
     }
 }
+
+
+/// Match each installed package against the persisted game set.
+pub fn game_membership(packages: &[String], games: &[String]) -> Vec<bool> {
+    let game_set: std::collections::HashSet<&str> =
+        games.iter().map(String::as_str).collect();
+    packages
+        .iter()
+        .map(|package| game_set.contains(package.as_str()))
+        .collect()
+}
+
+#[cfg(test)]
+mod membership_tests {
+    use super::*;
+
+    #[test]
+    fn membership_is_returned_in_input_order() {
+        let packages = vec![
+            "pkg.reader".to_owned(),
+            "pkg.game".to_owned(),
+            "pkg.video".to_owned(),
+        ];
+        let games = vec!["pkg.game".to_owned(), "pkg.video".to_owned()];
+        assert_eq!(game_membership(&packages, &games), vec![false, true, true]);
+    }
+
+    #[test]
+    fn empty_game_set_marks_every_package_as_available() {
+        let packages = vec!["pkg.a".to_owned(), "pkg.b".to_owned()];
+        assert_eq!(game_membership(&packages, &[]), vec![false, false]);
+    }
+}

@@ -1,6 +1,6 @@
 use jni::{
     objects::{JObject, JObjectArray, JString, JValue},
-    sys::{jboolean, jint, jintArray, jobjectArray, jstring, JNI_FALSE, JNI_TRUE},
+    sys::{jboolean, jbooleanArray, jint, jintArray, jobjectArray, jstring, JNI_FALSE, JNI_TRUE},
     JNIEnv,
 };
 
@@ -397,6 +397,34 @@ pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeFilterAppIn
     };
     let values: Vec<jint> = indexes;
     if env.set_int_array_region(&array, 0, &values).is_err() {
+        return std::ptr::null_mut();
+    }
+    array.into_raw()
+}
+
+
+#[no_mangle]
+pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeGetGameMembership<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    context: JObject<'local>,
+    packages: JObjectArray<'local>,
+) -> jbooleanArray {
+    let packages = match read_java_string_array(&mut env, &packages) {
+        Some(values) => values,
+        None => return std::ptr::null_mut(),
+    };
+    let games = read_pref_set(&mut env, &context, 1, 0).unwrap_or_default();
+    let membership = app_picker::game_membership(&packages, &games);
+    let array = match env.new_boolean_array(membership.len() as jint) {
+        Ok(value) => value,
+        Err(_) => return std::ptr::null_mut(),
+    };
+    let values: Vec<jboolean> = membership
+        .into_iter()
+        .map(|included| if included { JNI_TRUE } else { JNI_FALSE })
+        .collect();
+    if env.set_boolean_array_region(&array, 0, &values).is_err() {
         return std::ptr::null_mut();
     }
     array.into_raw()
