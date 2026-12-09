@@ -1,6 +1,6 @@
-use std::sync::{Mutex, MutexGuard, OnceLock};
-
 //! Rust-owned preference schema and serialized video history.
+
+use std::sync::{Mutex, MutexGuard, OnceLock};
 pub fn preference_file(store: i32) -> Option<&'static str> {
     match store {
         0 => Some("qspace_settings"),
