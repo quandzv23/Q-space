@@ -1,6 +1,11 @@
 //! Rust-owned preference schema and serialized video history.
 pub fn preference_file(store: i32) -> Option<&'static str> {
-    match store { 0 => Some("qspace_settings"), 1 => Some("gamespace_prefs"), _ => None }
+    match store {
+        0 => Some("qspace_settings"),
+        1 => Some("gamespace_prefs"),
+        2 => Some("qspace_kernel_defaults"),
+        _ => None,
+    }
 }
 pub fn preference_key(store: i32, key: i32, kind: i32) -> Option<&'static str> {
     match (store, key, kind) {
@@ -10,6 +15,7 @@ pub fn preference_key(store: i32, key: i32, kind: i32) -> Option<&'static str> {
         (0,0,1)=>Some("edge_tab_y_position"), (0,1,1)=>Some("intro_video_rotation"),
         (0,0,2)=>Some("intro_video_uri"), (0,1,2)=>Some("intro_video_history"),
         (0,0,3)=>Some("quick_apps"), (1,0,3)=>Some("game_packages"),
+        (2,0,2)=>Some("profile_defaults_snapshot"),
         _=>None,
     }
 }
@@ -43,6 +49,8 @@ mod tests {
     #[test] fn legacy_schema_is_preserved() {
         assert_eq!(preference_file(0),Some("qspace_settings"));
         assert_eq!(preference_file(1),Some("gamespace_prefs"));
+        assert_eq!(preference_file(2),Some("qspace_kernel_defaults"));
+        assert_eq!(preference_key(2,0,2),Some("profile_defaults_snapshot"));
         assert_eq!(preference_key(0,0,0),Some("touch_lock_enabled"));
         assert_eq!(preference_key(0,0,3),Some("quick_apps"));
         assert_eq!(preference_key(1,0,3),Some("game_packages"));

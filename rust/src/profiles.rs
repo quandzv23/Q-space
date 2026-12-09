@@ -48,6 +48,64 @@ pub fn current_profile_index() -> i32 {
     active as i32
 }
 
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct DefaultsSnapshot {
+    pub cpu_governor: String,
+    pub cpu0_max_freq: String,
+    pub cpu4_max_freq: String,
+    pub gpu_max_freq: String,
+    pub gpu_governor: String,
+    pub gpu_governor_captured: bool,
+}
+
+impl DefaultsSnapshot {
+    /// Stable line-based format for the five single-line sysfs values and capture flag.
+    pub fn encode(&self) -> String {
+        format!(
+            "{}\n{}\n{}\n{}\n{}\n{}",
+            self.cpu_governor,
+            self.cpu0_max_freq,
+            self.cpu4_max_freq,
+            self.gpu_max_freq,
+            self.gpu_governor,
+            if self.gpu_governor_captured { "1" } else { "0" }
+        )
+    }
+
+    pub fn decode(raw: &str) -> Option<Self> {
+        let mut lines = raw.lines();
+        let cpu_governor = lines.next()?.trim().to_owned();
+        let cpu0_max_freq = lines.next()?.trim().to_owned();
+        let cpu4_max_freq = lines.next()?.trim().to_owned();
+        let gpu_max_freq = lines.next()?.trim().to_owned();
+        let gpu_governor = lines.next()?.trim().to_owned();
+        let gpu_governor_captured = match lines.next()?.trim() {
+            "1" => true,
+            "0" => false,
+            _ => return None,
+        };
+
+        if lines.next().is_some()
+            || cpu_governor.is_empty()
+            || cpu0_max_freq.parse::<u64>().is_err()
+            || cpu4_max_freq.parse::<u64>().is_err()
+            || gpu_max_freq.parse::<u64>().is_err()
+            || (gpu_governor_captured && gpu_governor.is_empty())
+        {
+            return None;
+        }
+
+        Some(Self {
+            cpu_governor,
+            cpu0_max_freq,
+            cpu4_max_freq,
+            gpu_max_freq,
+            gpu_governor,
+            gpu_governor_captured,
+        })
+    }
+}
+
 #[derive(Clone, Debug)]
 struct Defaults {
     cpu_governor: String,
@@ -56,6 +114,32 @@ struct Defaults {
     gpu_max_freq: String,
     gpu_governor: String,
     gpu_governor_captured: bool,
+}
+
+impl From<DefaultsSnapshot> for Defaults {
+    fn from(snapshot: DefaultsSnapshot) -> Self {
+        Self {
+            cpu_governor: snapshot.cpu_governor,
+            cpu0_max_freq: snapshot.cpu0_max_freq,
+            cpu4_max_freq: snapshot.cpu4_max_freq,
+            gpu_max_freq: snapshot.gpu_max_freq,
+            gpu_governor: snapshot.gpu_governor,
+            gpu_governor_captured: snapshot.gpu_governor_captured,
+        }
+    }
+}
+
+impl From<&Defaults> for DefaultsSnapshot {
+    fn from(defaults: &Defaults) -> Self {
+        Self {
+            cpu_governor: defaults.cpu_governor.clone(),
+            cpu0_max_freq: defaults.cpu0_max_freq.clone(),
+            cpu4_max_freq: defaults.cpu4_max_freq.clone(),
+            gpu_max_freq: defaults.gpu_max_freq.clone(),
+            gpu_governor: defaults.gpu_governor.clone(),
+            gpu_governor_captured: defaults.gpu_governor_captured,
+        }
+    }
 }
 
 impl Default for Defaults {
@@ -77,7 +161,7 @@ fn defaults() -> &'static Mutex<Defaults> {
     DEFAULTS.get_or_init(|| Mutex::new(Defaults::default()))
 }
 
-pub fn capture_current_as_default() {
+pub fn capture_current_as_default() -> DefaultsSnapshot {
     let mut captured = match defaults().lock() {
         Ok(value) => value,
         Err(poisoned) => poisoned.into_inner(),
@@ -95,6 +179,17 @@ pub fn capture_current_as_default() {
         captured.gpu_governor = governor;
         captured.gpu_governor_captured = true;
     }
+
+    DefaultsSnapshot::from(&*captured)
+}
+
+/// Load the baseline captured before a previous service/process lifetime.
+pub fn load_default_snapshot(snapshot: DefaultsSnapshot) {
+    let mut captured = match defaults().lock() {
+        Ok(value) => value,
+        Err(poisoned) => poisoned.into_inner(),
+    };
+    *captured = Defaults::from(snapshot);
 }
 
 pub fn apply_profile(profile: Profile) -> Vec<String> {
@@ -209,4 +304,34 @@ pub fn restore_defaults() -> bool {
         set_active_profile(Profile::Balanced);
     }
     restored
+}
+
+
+#[cfg(test)]
+mod snapshot_tests {
+    use super::*;
+
+    fn sample() -> DefaultsSnapshot {
+        DefaultsSnapshot {
+            cpu_governor: "schedutil".to_owned(),
+            cpu0_max_freq: "2002000".to_owned(),
+            cpu4_max_freq: "2002000".to_owned(),
+            gpu_max_freq: "1001000".to_owned(),
+            gpu_governor: "Default".to_owned(),
+            gpu_governor_captured: true,
+        }
+    }
+
+    #[test]
+    fn default_snapshot_round_trips() {
+        let snapshot = sample();
+        assert_eq!(DefaultsSnapshot::decode(&snapshot.encode()), Some(snapshot));
+    }
+
+    #[test]
+    fn malformed_default_snapshot_is_rejected() {
+        assert!(DefaultsSnapshot::decode("").is_none());
+        assert!(DefaultsSnapshot::decode("schedutil\nnope\n2002000\n1001000\nDefault\n1").is_none());
+        assert!(DefaultsSnapshot::decode("schedutil\n2002000\n2002000\n1001000\nDefault\nmaybe").is_none());
+    }
 }
