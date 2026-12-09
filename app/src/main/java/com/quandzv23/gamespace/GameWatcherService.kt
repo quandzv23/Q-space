@@ -167,38 +167,49 @@ class GameWatcherService : Service() {
             foregroundPackages.toTypedArray(),
             foregroundTimestamps.map { it }.toLongArray()
         )
-        if (lastPackage == null || lastPackage == packageName) {
-            ensureBubbleForActiveGame()
-            return
+        val decision = if (lastPackage == null || lastPackage == packageName) {
+            0
+        } else {
+            RustBridge.nativeEvaluateForegroundApp(this, lastPackage, packageName)
         }
 
-        when (RustBridge.nativeEvaluateForegroundApp(this, lastPackage, packageName)) {
-            1 -> {
-                showBubble()
-                profileExecutor.execute {
-                    if (!stopping && profileSnapshotReady && currentGamePackage != null) {
-                        PerfProfileManager.applyGameProfile(PerfProfileManager.Profile.PERFORMANCE)
-                    }
+        when (decision) {
+            1 -> profileExecutor.execute {
+                if (RustBridge.nativeShouldApplyGameProfile(
+                        stopping,
+                        profileSnapshotReady,
+                        currentGamePackage != null
+                    )
+                ) {
+                    PerfProfileManager.applyGameProfile(PerfProfileManager.Profile.PERFORMANCE)
                 }
             }
-            2 -> {
-                hideBubble()
-                profileExecutor.execute {
-                    if (!stopping && profileSnapshotReady && currentGamePackage == null) {
-                        PerfProfileManager.restoreDefault()
-                    }
+            2 -> profileExecutor.execute {
+                if (RustBridge.nativeShouldRestoreDefault(
+                        stopping,
+                        profileSnapshotReady,
+                        currentGamePackage != null
+                    )
+                ) {
+                    PerfProfileManager.restoreDefault()
                 }
             }
         }
-        ensureBubbleForActiveGame()
+        syncOverlayService(decision)
     }
 
     private fun hasOverlayPermission(): Boolean =
         Settings.canDrawOverlays(this)
 
-    private fun ensureBubbleForActiveGame() {
-        if (currentGamePackage != null && !bubbleStarted && hasOverlayPermission()) {
-            showBubble()
+    private fun syncOverlayService(foregroundDecision: Int) {
+        when (RustBridge.nativeDecideOverlayServiceAction(
+            foregroundDecision,
+            currentGamePackage != null,
+            bubbleStarted,
+            hasOverlayPermission()
+        )) {
+            1 -> showBubble()
+            2 -> hideBubble()
         }
     }
 

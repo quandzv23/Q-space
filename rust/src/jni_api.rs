@@ -452,6 +452,53 @@ pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeResetForegr
 }
 
 #[no_mangle]
+pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeDecideOverlayServiceAction(
+    _env: JNIEnv<'_>,
+    _this: JObject<'_>,
+    foreground_decision: jint,
+    has_active_game: jboolean,
+    bubble_started: jboolean,
+    has_overlay_permission: jboolean,
+) -> jint {
+    crate::watcher::overlay_service_action(
+        foreground_decision,
+        has_active_game == JNI_TRUE,
+        bubble_started == JNI_TRUE,
+        has_overlay_permission == JNI_TRUE,
+    )
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeShouldApplyGameProfile(
+    _env: JNIEnv<'_>,
+    _this: JObject<'_>,
+    stopping: jboolean,
+    profile_snapshot_ready: jboolean,
+    has_active_game: jboolean,
+) -> jboolean {
+    if crate::watcher::should_apply_game_profile(
+        stopping == JNI_TRUE,
+        profile_snapshot_ready == JNI_TRUE,
+        has_active_game == JNI_TRUE,
+    ) { JNI_TRUE } else { JNI_FALSE }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeShouldRestoreDefault(
+    _env: JNIEnv<'_>,
+    _this: JObject<'_>,
+    stopping: jboolean,
+    profile_snapshot_ready: jboolean,
+    has_active_game: jboolean,
+) -> jboolean {
+    if crate::watcher::should_restore_default(
+        stopping == JNI_TRUE,
+        profile_snapshot_ready == JNI_TRUE,
+        has_active_game == JNI_TRUE,
+    ) { JNI_TRUE } else { JNI_FALSE }
+}
+
+#[no_mangle]
 pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeShouldRejectCall(
     _env: JNIEnv<'_>,
     _this: JObject<'_>,

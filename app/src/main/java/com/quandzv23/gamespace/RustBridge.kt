@@ -21,6 +21,9 @@ object RustBridge {
     external fun nativeCurrentGamePackage(): String?
     external fun nativeResetForegroundState()
     external fun nativeShouldRejectCall(callState: Int, hasActiveGame: Boolean, blockingEnabled: Boolean): Boolean
+    external fun nativeDecideOverlayServiceAction(foregroundDecision: Int, hasActiveGame: Boolean, bubbleStarted: Boolean, hasOverlayPermission: Boolean): Int
+    external fun nativeShouldApplyGameProfile(stopping: Boolean, profileSnapshotReady: Boolean, hasActiveGame: Boolean): Boolean
+    external fun nativeShouldRestoreDefault(stopping: Boolean, profileSnapshotReady: Boolean, hasActiveGame: Boolean): Boolean
 
     external fun nativeReduceOverlayState(state: Int, action: Int, value: Int): Int
     external fun nativeToggleOverlayState(state: Int, action: Int): Int

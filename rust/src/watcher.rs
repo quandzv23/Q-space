@@ -109,6 +109,43 @@ pub fn reset_current_game() {
     state.reset();
 }
 
+/// Overlay service side-effect selected by the Rust watcher policy.
+/// 0 = no-op, 1 = start/update overlay, 2 = stop overlay.
+pub fn overlay_service_action(
+    foreground_decision: i32,
+    has_active_game: bool,
+    bubble_started: bool,
+    has_overlay_permission: bool,
+) -> i32 {
+    if !has_active_game {
+        return if bubble_started { 2 } else { 0 };
+    }
+
+    if has_overlay_permission && (foreground_decision == 1 || !bubble_started) {
+        1
+    } else {
+        0
+    }
+}
+
+/// Gate a queued performance-profile write against current watcher lifecycle state.
+pub fn should_apply_game_profile(
+    stopping: bool,
+    profile_snapshot_ready: bool,
+    has_active_game: bool,
+) -> bool {
+    !stopping && profile_snapshot_ready && has_active_game
+}
+
+/// Gate a queued baseline restore; do not restore while another game remains active.
+pub fn should_restore_default(
+    stopping: bool,
+    profile_snapshot_ready: bool,
+    has_active_game: bool,
+) -> bool {
+    !stopping && profile_snapshot_ready && !has_active_game
+}
+
 /// Android's CALL_STATE_RINGING value is 1. Keep the decision separate from
 /// TelecomManager.endCall(), which remains an Android framework operation.
 pub fn should_reject_call(call_state: i32, has_active_game: bool, blocking_enabled: bool) -> bool {
@@ -242,6 +279,40 @@ mod tests {
             ForegroundDecision::EnterGame
         );
         assert_eq!(tracker.current_game(), Some("com.game.two"));
+    }
+
+    #[test]
+    fn overlay_service_is_started_only_for_an_active_game_with_permission() {
+        assert_eq!(overlay_service_action(1, true, false, true), 1);
+        assert_eq!(overlay_service_action(0, true, false, true), 1);
+        assert_eq!(overlay_service_action(1, true, false, false), 0);
+        assert_eq!(overlay_service_action(0, false, false, true), 0);
+    }
+
+    #[test]
+    fn entering_another_game_refreshes_an_already_running_overlay() {
+        assert_eq!(overlay_service_action(1, true, true, true), 1);
+        assert_eq!(overlay_service_action(0, true, true, true), 0);
+    }
+
+    #[test]
+    fn overlay_service_is_stopped_when_no_game_remains() {
+        assert_eq!(overlay_service_action(2, false, true, true), 2);
+        assert_eq!(overlay_service_action(0, false, true, false), 2);
+        assert_eq!(overlay_service_action(0, false, false, true), 0);
+    }
+
+    #[test]
+    fn profile_operations_obey_stopping_snapshot_and_game_state() {
+        assert!(should_apply_game_profile(false, true, true));
+        assert!(!should_apply_game_profile(true, true, true));
+        assert!(!should_apply_game_profile(false, false, true));
+        assert!(!should_apply_game_profile(false, true, false));
+
+        assert!(should_restore_default(false, true, false));
+        assert!(!should_restore_default(true, true, false));
+        assert!(!should_restore_default(false, false, false));
+        assert!(!should_restore_default(false, true, true));
     }
 
     #[test]
