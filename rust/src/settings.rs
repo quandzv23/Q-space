@@ -1,0 +1,64 @@
+//! Rust-owned preference schema and serialized video history.
+pub fn preference_file(store: i32) -> Option<&'static str> {
+    match store { 0 => Some("qspace_settings"), 1 => Some("gamespace_prefs"), _ => None }
+}
+pub fn preference_key(store: i32, key: i32, kind: i32) -> Option<&'static str> {
+    match (store, key, kind) {
+        (0,0,0)=>Some("touch_lock_enabled"), (0,1,0)=>Some("call_block_enabled"),
+        (0,2,0)=>Some("wifi_optimize_enabled"), (0,3,0)=>Some("intro_played"),
+        (0,4,0)=>Some("intro_video_enabled"), (0,5,0)=>Some("service_enabled"),
+        (0,0,1)=>Some("edge_tab_y_position"), (0,1,1)=>Some("intro_video_rotation"),
+        (0,0,2)=>Some("intro_video_uri"), (0,1,2)=>Some("intro_video_history"),
+        (0,0,3)=>Some("quick_apps"), (1,0,3)=>Some("game_packages"),
+        _=>None,
+    }
+}
+pub fn parse_video_history(raw: &str) -> Vec<(String,i32)> {
+    const SEP:&str="::ROT::";
+    raw.lines().filter_map(|line| {
+        let i=line.rfind(SEP)?;
+        if i==0 { return None; }
+        Some((line[..i].to_owned(),line[i+SEP.len()..].parse().unwrap_or(0)))
+    }).collect()
+}
+pub fn encode_video_history(rows:&[(String,i32)]) -> String {
+    rows.iter().map(|(u,r)|format!("{u}::ROT::{r}")).collect::<Vec<_>>().join("\n")
+}
+pub fn add_video_history(rows:&mut Vec<(String,i32)>, uri:String, rotation:i32) {
+    rows.retain(|(u,_)|u!=&uri); rows.insert(0,(uri,rotation)); rows.truncate(6);
+}
+pub fn update_video_rotation(rows:&mut Vec<(String,i32)>, uri:String, rotation:i32) {
+    if let Some(i)=rows.iter().position(|(u,_)|u==&uri) { rows[i].1=rotation; }
+    else { rows.insert(0,(uri,rotation)); }
+    rows.truncate(6);
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test] fn legacy_schema_is_preserved() {
+        assert_eq!(preference_file(0),Some("qspace_settings"));
+        assert_eq!(preference_file(1),Some("gamespace_prefs"));
+        assert_eq!(preference_key(0,0,0),Some("touch_lock_enabled"));
+        assert_eq!(preference_key(0,0,3),Some("quick_apps"));
+        assert_eq!(preference_key(1,0,3),Some("game_packages"));
+    }
+    #[test] fn legacy_history_round_trips() {
+        let raw="content://first::ROT::90\ncontent://second::ROT::270";
+        let rows=parse_video_history(raw);
+        assert_eq!(rows.len(),2); assert_eq!(rows[0].1,90);
+        assert_eq!(encode_video_history(&rows),raw);
+    }
+    #[test] fn history_add_moves_to_front_and_caps_six() {
+        let mut rows=(0..6).map(|i|(format!("uri-{i}"),i*90)).collect::<Vec<_>>();
+        add_video_history(&mut rows,"uri-3".into(),180);
+        assert_eq!(rows.len(),6); assert_eq!(rows[0],("uri-3".into(),180));
+        assert!(!rows.iter().any(|(u,_)|u=="uri-5"));
+    }
+    #[test] fn rotation_update_preserves_existing_order() {
+        let mut rows=vec![("a".into(),0),("b".into(),90)];
+        update_video_rotation(&mut rows,"b".into(),270);
+        assert_eq!(rows[1],("b".into(),270));
+        update_video_rotation(&mut rows,"c".into(),180);
+        assert_eq!(rows[0],("c".into(),180));
+    }
+}

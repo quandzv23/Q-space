@@ -1,6 +1,6 @@
 use jni::{
-    objects::{JObject, JString},
-    sys::{jboolean, jint, jstring, JNI_FALSE, JNI_TRUE},
+    objects::{JObject, JObjectArray, JString, JValue},
+    sys::{jboolean, jint, jobjectArray, jstring, JNI_FALSE, JNI_TRUE},
     JNIEnv,
 };
 
@@ -106,4 +106,163 @@ pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeClearBackgr
         read_java_string(&mut env, &current_game_package)
     };
     process::clear_background_apps(&own_package, current_game_package.as_deref())
+}
+
+
+fn get_preferences<'local>(env: &mut JNIEnv<'local>, context: &JObject<'local>, store_id: jint) -> Option<JObject<'local>> {
+    let name = env.new_string(crate::settings::preference_file(store_id)?).ok()?;
+    env.call_method(context, "getSharedPreferences", "(Ljava/lang/String;I)Landroid/content/SharedPreferences;",
+        &[JValue::Object(name.as_ref()), JValue::Int(0)]).ok()?.l().ok()
+}
+fn get_pref_key<'local>(env: &mut JNIEnv<'local>, store_id: jint, key_id: jint, kind: i32) -> Option<JString<'local>> {
+    env.new_string(crate::settings::preference_key(store_id,key_id,kind)?).ok()
+}
+fn get_editor<'local>(env: &mut JNIEnv<'local>, prefs: &JObject<'local>) -> Option<JObject<'local>> {
+    env.call_method(prefs,"edit","()Landroid/content/SharedPreferences$Editor;",&[]).ok()?.l().ok()
+}
+fn read_pref_string<'local>(env:&mut JNIEnv<'local>, context:&JObject<'local>, store:jint, key_id:jint) -> Option<String> {
+    let prefs=get_preferences(env,context,store)?;
+    let key=get_pref_key(env,store,key_id,2)?;
+    let null=JObject::null();
+    let value=env.call_method(&prefs,"getString","(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;",
+        &[JValue::Object(key.as_ref()),JValue::Object(&null)]).ok()?.l().ok()?;
+    if value.is_null() { return None; }
+    read_java_string(env,&JString::from(value))
+}
+fn write_pref_string(env:&mut JNIEnv<'_>, context:&JObject<'_>, store:jint, key_id:jint, text:&str) -> bool {
+    let Some(prefs)=get_preferences(env,context,store) else{return false};
+    let Some(key)=get_pref_key(env,store,key_id,2) else{return false};
+    let Ok(value)=env.new_string(text) else{return false};
+    let Some(editor)=get_editor(env,&prefs) else{return false};
+    if env.call_method(&editor,"putString","(Ljava/lang/String;Ljava/lang/String;)Landroid/content/SharedPreferences$Editor;",
+        &[JValue::Object(key.as_ref()),JValue::Object(value.as_ref())]).is_err(){return false}
+    env.call_method(&editor,"apply","()V",&[]).is_ok()
+}
+fn read_pref_set<'local>(env:&mut JNIEnv<'local>, context:&JObject<'local>, store:jint, key_id:jint) -> Option<Vec<String>> {
+    let prefs=get_preferences(env,context,store)?;
+    let key=get_pref_key(env,store,key_id,3)?;
+    let null=JObject::null();
+    let set=env.call_method(&prefs,"getStringSet","(Ljava/lang/String;Ljava/util/Set;)Ljava/util/Set;",
+        &[JValue::Object(key.as_ref()),JValue::Object(&null)]).ok()?.l().ok()?;
+    if set.is_null(){return Some(Vec::new())}
+    let iter=env.call_method(&set,"iterator","()Ljava/util/Iterator;",&[]).ok()?.l().ok()?;
+    let mut values=Vec::new();
+    loop {
+        if !env.call_method(&iter,"hasNext","()Z",&[]).ok()?.z().ok()? {break}
+        let item=env.call_method(&iter,"next","()Ljava/lang/Object;",&[]).ok()?.l().ok()?;
+        if item.is_null(){continue}
+        if let Some(value)=read_java_string(env,&JString::from(item)){values.push(value)}
+    }
+    values.sort(); values.dedup(); Some(values)
+}
+fn write_pref_set(env:&mut JNIEnv<'_>, context:&JObject<'_>, store:jint, key_id:jint, values:&[String]) -> bool {
+    let Some(prefs)=get_preferences(env,context,store) else{return false};
+    let Some(key)=get_pref_key(env,store,key_id,3) else{return false};
+    let Ok(set)=env.new_object("java/util/HashSet","()V",&[]) else{return false};
+    for text in values {
+        let Ok(item)=env.new_string(text) else{return false};
+        if env.call_method(&set,"add","(Ljava/lang/Object;)Z",&[JValue::Object(item.as_ref())]).is_err(){return false}
+    }
+    let Some(editor)=get_editor(env,&prefs) else{return false};
+    if env.call_method(&editor,"putStringSet","(Ljava/lang/String;Ljava/util/Set;)Landroid/content/SharedPreferences$Editor;",
+        &[JValue::Object(key.as_ref()),JValue::Object(&set)]).is_err(){return false}
+    env.call_method(&editor,"apply","()V",&[]).is_ok()
+}
+fn make_string_array<'local>(env:&mut JNIEnv<'local>, values:&[String]) -> Option<JObjectArray<'local>> {
+    let array=env.new_object_array(values.len() as jint,"java/lang/String",JObject::null()).ok()?;
+    for (i,text) in values.iter().enumerate() {
+        let item=env.new_string(text).ok()?;
+        env.set_object_array_element(&array,i as jint,item).ok()?;
+    }
+    Some(array)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeGetBoolean(mut env:JNIEnv<'_>, _this:JObject<'_>, context:JObject<'_>, store:jint, key_id:jint, default:jboolean)->jboolean {
+    let Some(prefs)=get_preferences(&mut env,&context,store) else{return default};
+    let Some(key)=get_pref_key(&mut env,store,key_id,0) else{return default};
+    env.call_method(&prefs,"getBoolean","(Ljava/lang/String;Z)Z",&[JValue::Object(key.as_ref()),JValue::Bool(default)])
+        .ok().and_then(|v|v.z().ok()).map(|v|if v{JNI_TRUE}else{JNI_FALSE}).unwrap_or(default)
+}
+#[no_mangle]
+pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativePutBoolean(mut env:JNIEnv<'_>, _this:JObject<'_>, context:JObject<'_>, store:jint, key_id:jint, value:jboolean)->jboolean {
+    let Some(prefs)=get_preferences(&mut env,&context,store) else{return JNI_FALSE};
+    let Some(key)=get_pref_key(&mut env,store,key_id,0) else{return JNI_FALSE};
+    let Some(editor)=get_editor(&mut env,&prefs) else{return JNI_FALSE};
+    if env.call_method(&editor,"putBoolean","(Ljava/lang/String;Z)Landroid/content/SharedPreferences$Editor;",
+        &[JValue::Object(key.as_ref()),JValue::Bool(value)]).is_err(){return JNI_FALSE}
+    if env.call_method(&editor,"apply","()V",&[]).is_ok(){JNI_TRUE}else{JNI_FALSE}
+}
+#[no_mangle]
+pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeGetInt(mut env:JNIEnv<'_>, _this:JObject<'_>, context:JObject<'_>, store:jint, key_id:jint, default:jint)->jint {
+    let Some(prefs)=get_preferences(&mut env,&context,store) else{return default};
+    let Some(key)=get_pref_key(&mut env,store,key_id,1) else{return default};
+    env.call_method(&prefs,"getInt","(Ljava/lang/String;I)I",&[JValue::Object(key.as_ref()),JValue::Int(default)])
+        .ok().and_then(|v|v.i().ok()).unwrap_or(default)
+}
+#[no_mangle]
+pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativePutInt(mut env:JNIEnv<'_>, _this:JObject<'_>, context:JObject<'_>, store:jint, key_id:jint, value:jint)->jboolean {
+    let Some(prefs)=get_preferences(&mut env,&context,store) else{return JNI_FALSE};
+    let Some(key)=get_pref_key(&mut env,store,key_id,1) else{return JNI_FALSE};
+    let Some(editor)=get_editor(&mut env,&prefs) else{return JNI_FALSE};
+    if env.call_method(&editor,"putInt","(Ljava/lang/String;I)Landroid/content/SharedPreferences$Editor;",
+        &[JValue::Object(key.as_ref()),JValue::Int(value)]).is_err(){return JNI_FALSE}
+    if env.call_method(&editor,"apply","()V",&[]).is_ok(){JNI_TRUE}else{JNI_FALSE}
+}
+#[no_mangle]
+pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeGetString(mut env:JNIEnv<'_>, _this:JObject<'_>, context:JObject<'_>, store:jint, key_id:jint)->jstring {
+    let Some(prefs)=get_preferences(&mut env,&context,store) else{return std::ptr::null_mut()};
+    let Some(key)=get_pref_key(&mut env,store,key_id,2) else{return std::ptr::null_mut()};
+    let null=JObject::null();
+    env.call_method(&prefs,"getString","(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;",
+        &[JValue::Object(key.as_ref()),JValue::Object(&null)]).ok().and_then(|v|v.l().ok())
+        .map(|v|v.into_raw() as jstring).unwrap_or(std::ptr::null_mut())
+}
+#[no_mangle]
+pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativePutString(mut env:JNIEnv<'_>, _this:JObject<'_>, context:JObject<'_>, store:jint, key_id:jint, value:JString<'_>)->jboolean {
+    let Some(prefs)=get_preferences(&mut env,&context,store) else{return JNI_FALSE};
+    let Some(key)=get_pref_key(&mut env,store,key_id,2) else{return JNI_FALSE};
+    let Some(editor)=get_editor(&mut env,&prefs) else{return JNI_FALSE};
+    if env.call_method(&editor,"putString","(Ljava/lang/String;Ljava/lang/String;)Landroid/content/SharedPreferences$Editor;",
+        &[JValue::Object(key.as_ref()),JValue::Object(value.as_ref())]).is_err(){return JNI_FALSE}
+    if env.call_method(&editor,"apply","()V",&[]).is_ok(){JNI_TRUE}else{JNI_FALSE}
+}
+#[no_mangle]
+pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeGetStringSet(mut env:JNIEnv<'_>, _this:JObject<'_>, context:JObject<'_>, store:jint, key_id:jint)->jobjectArray {
+    let values=read_pref_set(&mut env,&context,store,key_id).unwrap_or_default();
+    make_string_array(&mut env,&values).map(|v|v.into_raw()).unwrap_or(std::ptr::null_mut())
+}
+#[no_mangle]
+pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeModifyStringSet(mut env:JNIEnv<'_>, _this:JObject<'_>, context:JObject<'_>, store:jint, key_id:jint, value:JString<'_>, add:jboolean)->jboolean {
+    let Some(value)=read_java_string(&mut env,&value) else{return JNI_FALSE};
+    let Some(mut values)=read_pref_set(&mut env,&context,store,key_id) else{return JNI_FALSE};
+    if add==JNI_TRUE {if !values.iter().any(|v|v==&value){values.push(value)}} else {values.retain(|v|v!=&value)}
+    if write_pref_set(&mut env,&context,store,key_id,&values){JNI_TRUE}else{JNI_FALSE}
+}
+#[no_mangle]
+pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeHasStringSetValue(mut env:JNIEnv<'_>, _this:JObject<'_>, context:JObject<'_>, store:jint, key_id:jint, value:JString<'_>)->jboolean {
+    let Some(value)=read_java_string(&mut env,&value) else{return JNI_FALSE};
+    let found=read_pref_set(&mut env,&context,store,key_id).map(|v|v.iter().any(|item|item==&value)).unwrap_or(false);
+    if found{JNI_TRUE}else{JNI_FALSE}
+}
+#[no_mangle]
+pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeGetVideoHistory(mut env:JNIEnv<'_>, _this:JObject<'_>, context:JObject<'_>)->jobjectArray {
+    let raw=read_pref_string(&mut env,&context,0,1).unwrap_or_default();
+    let mut values=Vec::new();
+    for (uri,rotation) in crate::settings::parse_video_history(&raw){values.push(uri);values.push(rotation.to_string())}
+    make_string_array(&mut env,&values).map(|v|v.into_raw()).unwrap_or(std::ptr::null_mut())
+}
+#[no_mangle]
+pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeAddVideoHistory(mut env:JNIEnv<'_>, _this:JObject<'_>, context:JObject<'_>, uri:JString<'_>, rotation:jint)->jboolean {
+    let Some(uri)=read_java_string(&mut env,&uri) else{return JNI_FALSE};
+    let mut rows=read_pref_string(&mut env,&context,0,1).map(|v|crate::settings::parse_video_history(&v)).unwrap_or_default();
+    crate::settings::add_video_history(&mut rows,uri,rotation);
+    if write_pref_string(&mut env,&context,0,1,&crate::settings::encode_video_history(&rows)){JNI_TRUE}else{JNI_FALSE}
+}
+#[no_mangle]
+pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeUpdateVideoHistoryRotation(mut env:JNIEnv<'_>, _this:JObject<'_>, context:JObject<'_>, uri:JString<'_>, rotation:jint)->jboolean {
+    let Some(uri)=read_java_string(&mut env,&uri) else{return JNI_FALSE};
+    let mut rows=read_pref_string(&mut env,&context,0,1).map(|v|crate::settings::parse_video_history(&v)).unwrap_or_default();
+    crate::settings::update_video_rotation(&mut rows,uri,rotation);
+    if write_pref_string(&mut env,&context,0,1,&crate::settings::encode_video_history(&rows)){JNI_TRUE}else{JNI_FALSE}
 }

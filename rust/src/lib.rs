@@ -8,6 +8,7 @@ mod jni_api;
 mod process;
 mod profiles;
 mod sysfs;
+mod settings;
 
 #[cfg(test)]
 mod tests {

@@ -1,13 +1,10 @@
 package com.quandzv23.gamespace
 
-/**
- * Minimal JNI boundary. All policy and device-facing root logic is implemented
- * in the Rust qspace-core library; this object only exposes Android-callable APIs.
- */
+import android.content.Context
+
+/** Thin JNI boundary for the Rust-owned app core and preference store. */
 object RustBridge {
-    init {
-        System.loadLibrary("qspace_core")
-    }
+    init { System.loadLibrary("qspace_core") }
 
     external fun nativeHasRoot(): Boolean
     external fun nativeCaptureCurrentAsDefault()
@@ -17,8 +14,19 @@ object RustBridge {
     external fun nativeReadGpuUsagePercent(): Int
     external fun nativeTurnScreenOff(): Boolean
     external fun nativeIsProcessAlive(packageName: String): Boolean
-    external fun nativeClearBackgroundApps(
-        ownPackage: String,
-        currentGamePackage: String?
-    ): Int
+    external fun nativeClearBackgroundApps(ownPackage: String, currentGamePackage: String?): Int
+
+    external fun nativeGetBoolean(context: Context, storeId: Int, keyId: Int, defaultValue: Boolean): Boolean
+    external fun nativePutBoolean(context: Context, storeId: Int, keyId: Int, value: Boolean): Boolean
+    external fun nativeGetInt(context: Context, storeId: Int, keyId: Int, defaultValue: Int): Int
+    external fun nativePutInt(context: Context, storeId: Int, keyId: Int, value: Int): Boolean
+    external fun nativeGetString(context: Context, storeId: Int, keyId: Int): String?
+    external fun nativePutString(context: Context, storeId: Int, keyId: Int, value: String?): Boolean
+    external fun nativeGetStringSet(context: Context, storeId: Int, keyId: Int): Array<String>
+    external fun nativeModifyStringSet(context: Context, storeId: Int, keyId: Int, value: String, add: Boolean): Boolean
+    external fun nativeHasStringSetValue(context: Context, storeId: Int, keyId: Int, value: String): Boolean
+
+    external fun nativeGetVideoHistory(context: Context): Array<String>
+    external fun nativeAddVideoHistory(context: Context, uri: String, rotation: Int): Boolean
+    external fun nativeUpdateVideoHistoryRotation(context: Context, uri: String, rotation: Int): Boolean
 }
