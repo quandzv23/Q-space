@@ -55,7 +55,10 @@ class MainActivity : AppCompatActivity() {
                 // Một số provider không hỗ trợ persistable permission — vẫn lưu URI,
                 // video có thể không phát lại được sau khi khởi động lại máy.
             }
-            RustBridge.nativeSelectIntroVideo(this, uri.toString())
+            if (!RustBridge.nativeSelectIntroVideo(this, uri.toString())) {
+                Toast.makeText(this, "Không lưu được video mở app", Toast.LENGTH_SHORT).show()
+                return@registerForActivityResult
+            }
             val menuView = settingsMenuView
             val rotateBtn = menuView?.findViewById<TextView>(R.id.btn_rotate_intro_video)
             rotateBtn?.text = "Xoay video này: 0°"
@@ -178,6 +181,10 @@ class MainActivity : AppCompatActivity() {
         rotateBtn.setOnClickListener {
             // Rust advances the quarter-turn state and updates the selected history entry.
             val next = RustBridge.nativeRotateIntroVideo(this)
+            if (next !in 0..270 || next % 90 != 0) {
+                Toast.makeText(this, "Không lưu được góc xoay video", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
             rotateBtn.text = "Xoay video này: $next°"
             refreshVideoThumbRow(thumbRow, rotateBtn)
             Toast.makeText(this, "Vuốt app khỏi Recents rồi mở lại để xem thử", Toast.LENGTH_SHORT).show()
@@ -389,7 +396,10 @@ class MainActivity : AppCompatActivity() {
             }
 
             tile.setOnClickListener {
-                RustBridge.nativeUseIntroVideoHistory(this, uri, rotation)
+                if (!RustBridge.nativeUseIntroVideoHistory(this, uri, rotation)) {
+                    Toast.makeText(this, "Không thể chọn video này", Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
                 rotateBtn.text = "Xoay video này: $rotation°"
                 syncIntroVideoCard(settingsMenuView)
                 refreshVideoThumbRow(row, rotateBtn)
