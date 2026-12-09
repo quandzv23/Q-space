@@ -99,14 +99,12 @@ class MainActivity : AppCompatActivity() {
         val games = GameListStore.getGames(this).toList().sorted()
         adapter = GameAdapter(
             this, packageManager, games,
-            onRemove = { pkg ->
-                GameListStore.removeGame(this, pkg)
-                refreshList()
-            },
+            onRemove = { pkg -> removeGame(pkg) },
             onSelect = { pkg -> selectGame(pkg) }
         )
         listView.adapter = adapter
-        if (games.isNotEmpty()) selectGame(games.first())
+        games.firstOrNull { packageManager.getLaunchIntentForPackage(it) != null }
+            ?.let { selectGame(it) }
 
         findViewById<TextView>(R.id.btn_add_game).setOnClickListener {
             showGameManagerDialog()
@@ -242,6 +240,26 @@ class MainActivity : AppCompatActivity() {
         super.onDestroy()
         introPlayer?.release()
         introPlayer = null
+    }
+
+    private fun clearGameSelection() {
+        RustBridge.nativeSetSelectedGame(null)
+        findViewById<ImageView>(R.id.showcase_icon).setImageDrawable(null)
+        findViewById<ImageView>(R.id.showcase_backdrop).setImageDrawable(null)
+        findViewById<TextView>(R.id.showcase_name).text = "Chưa chọn game"
+    }
+
+    private fun removeGame(pkg: String, refreshMainList: Boolean = true) {
+        GameListStore.removeGame(this, pkg)
+        if (selectedGame == pkg) {
+            val nextGame = GameListStore.getGames(this)
+                .asSequence()
+                .filter { packageManager.getLaunchIntentForPackage(it) != null }
+                .sorted()
+                .firstOrNull()
+            if (nextGame != null) selectGame(nextGame) else clearGameSelection()
+        }
+        if (refreshMainList) refreshList()
     }
 
     /** Đưa 1 game lên khung showcase trung tâm. */
@@ -702,7 +720,7 @@ class MainActivity : AppCompatActivity() {
             isOn = { true }
         ) { app, checked ->
             if (!checked) {
-                GameListStore.removeGame(this, app.packageName)
+                removeGame(app.packageName, refreshMainList = false)
                 // Dời việc dựng lại danh sách sang chu kỳ tiếp theo của looper, SAU KHI
                 // sự kiện chạm hiện tại (bấm switch) đã xử lý xong hoàn toàn — tránh
                 // RecyclerView tái sử dụng/đổi view NGAY giữa lúc đang chạm, dễ gây bấm
@@ -717,7 +735,11 @@ class MainActivity : AppCompatActivity() {
         ) { app, checked ->
             if (checked) {
                 GameListStore.addGame(this, app.packageName)
-                if (selectedGame == null) selectGame(app.packageName)
+                if (selectedGame == null ||
+                    packageManager.getLaunchIntentForPackage(selectedGame) == null
+                ) {
+                    selectGame(app.packageName)
+                }
                 dialogView.post { refreshBothLists() }
             }
         }

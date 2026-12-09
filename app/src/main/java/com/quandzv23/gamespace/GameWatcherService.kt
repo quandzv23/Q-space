@@ -68,6 +68,8 @@ class GameWatcherService : Service() {
         if (hadActiveGame) {
             PerfProfileManager.restoreDefault()
         }
+        // The overlay is owned by this watcher session; never leave a floating panel behind.
+        hideBubble()
         super.onDestroy()
     }
 
