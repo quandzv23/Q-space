@@ -1,6 +1,6 @@
 use jni::{
     objects::{JLongArray, JObject, JObjectArray, JString, JValue},
-    sys::{jboolean, jbooleanArray, jfloat, jint, jintArray, jlong, jlongArray, jobjectArray, jstring, JNI_FALSE, JNI_TRUE},
+    sys::{jboolean, jbooleanArray, jfloat, jint, jintArray, jlong, jobjectArray, jstring, JNI_FALSE, JNI_TRUE},
     JNIEnv,
 };
 
@@ -894,7 +894,7 @@ pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeDndFilterEn
 
 #[no_mangle]
 pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeReducedAspectRatio(
-    mut env: JNIEnv<'_>,
+    env: JNIEnv<'_>,
     _this: JObject<'_>,
     screen_width: jint,
     screen_height: jint,
@@ -912,7 +912,7 @@ pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeReducedAspe
 
 #[no_mangle]
 pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeQuickAppLaunchBounds(
-    mut env: JNIEnv<'_>,
+    env: JNIEnv<'_>,
     _this: JObject<'_>,
     screen_width: jint,
     screen_height: jint,
