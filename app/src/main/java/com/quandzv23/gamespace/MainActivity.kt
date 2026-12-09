@@ -55,11 +55,7 @@ class MainActivity : AppCompatActivity() {
                 // Một số provider không hỗ trợ persistable permission — vẫn lưu URI,
                 // video có thể không phát lại được sau khi khởi động lại máy.
             }
-            SettingsStore.setIntroVideoUri(this, uri.toString())
-            // Video mới -> góc xoay cũ (nếu có) không còn đúng nữa, reset về 0.
-            SettingsStore.setIntroVideoRotation(this, 0)
-            SettingsStore.addIntroVideoToHistory(this, uri.toString(), 0)
-            SettingsStore.setIntroVideoEnabled(this, true)
+            RustBridge.nativeSelectIntroVideo(this, uri.toString())
             val menuView = settingsMenuView
             val rotateBtn = menuView?.findViewById<TextView>(R.id.btn_rotate_intro_video)
             rotateBtn?.text = "Xoay video này: 0°"
@@ -180,16 +176,8 @@ class MainActivity : AppCompatActivity() {
         val thumbRow = menuView.findViewById<android.widget.LinearLayout>(R.id.video_thumb_row)
         rotateBtn.text = "Xoay video này: ${SettingsStore.getIntroVideoRotation(this)}°"
         rotateBtn.setOnClickListener {
-            // Chỉ để chỉnh cho video có nội dung nghiêng sẵn trong file (không có cờ
-            // rotation để tự phát hiện) — bấm lần lượt 0 -> 90 -> 180 -> 270 -> 0.
-            val current = SettingsStore.getIntroVideoRotation(this)
-            val next = (current + 90) % 360
-            SettingsStore.setIntroVideoRotation(this, next)
-            // Nhớ luôn góc xoay này riêng cho video đang chọn, để lỡ chuyển qua video
-            // khác rồi quay lại thì không phải chỉnh lại từ đầu.
-            SettingsStore.getIntroVideoUri(this)?.let {
-                SettingsStore.updateIntroVideoRotationInHistory(this, it, next)
-            }
+            // Rust advances the quarter-turn state and updates the selected history entry.
+            val next = RustBridge.nativeRotateIntroVideo(this)
             rotateBtn.text = "Xoay video này: $next°"
             refreshVideoThumbRow(thumbRow, rotateBtn)
             Toast.makeText(this, "Vuốt app khỏi Recents rồi mở lại để xem thử", Toast.LENGTH_SHORT).show()
@@ -401,9 +389,7 @@ class MainActivity : AppCompatActivity() {
             }
 
             tile.setOnClickListener {
-                SettingsStore.setIntroVideoUri(this, uri)
-                SettingsStore.setIntroVideoRotation(this, rotation)
-                SettingsStore.setIntroVideoEnabled(this, true)
+                RustBridge.nativeUseIntroVideoHistory(this, uri, rotation)
                 rotateBtn.text = "Xoay video này: $rotation°"
                 syncIntroVideoCard(settingsMenuView)
                 refreshVideoThumbRow(row, rotateBtn)

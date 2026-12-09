@@ -155,6 +155,69 @@ fn write_pref_string<'local>(env:&mut JNIEnv<'local>, context:&JObject<'local>, 
         &[JValue::Object(key.as_ref()),JValue::Object(value.as_ref())]).is_err(){return false}
     env.call_method(&editor,"apply","()V",&[]).is_ok()
 }
+
+fn read_pref_int<'local>(
+    env: &mut JNIEnv<'local>,
+    context: &JObject<'local>,
+    store: jint,
+    key_id: jint,
+    default: jint,
+) -> Option<jint> {
+    let prefs = get_preferences(env, context, store)?;
+    let key = get_pref_key(env, store, key_id, 1)?;
+    env.call_method(
+        &prefs,
+        "getInt",
+        "(Ljava/lang/String;I)I",
+        &[JValue::Object(key.as_ref()), JValue::Int(default)],
+    )
+    .ok()?
+    .i()
+    .ok()
+}
+
+fn write_pref_int<'local>(
+    env: &mut JNIEnv<'local>,
+    context: &JObject<'local>,
+    store: jint,
+    key_id: jint,
+    value: jint,
+) -> bool {
+    let Some(prefs) = get_preferences(env, context, store) else { return false };
+    let Some(key) = get_pref_key(env, store, key_id, 1) else { return false };
+    let Some(editor) = get_editor(env, &prefs) else { return false };
+    if env.call_method(
+        &editor,
+        "putInt",
+        "(Ljava/lang/String;I)Landroid/content/SharedPreferences$Editor;",
+        &[JValue::Object(key.as_ref()), JValue::Int(value)],
+    ).is_err() {
+        return false;
+    }
+    env.call_method(&editor, "apply", "()V", &[]).is_ok()
+}
+
+fn write_pref_bool<'local>(
+    env: &mut JNIEnv<'local>,
+    context: &JObject<'local>,
+    store: jint,
+    key_id: jint,
+    value: bool,
+) -> bool {
+    let Some(prefs) = get_preferences(env, context, store) else { return false };
+    let Some(key) = get_pref_key(env, store, key_id, 0) else { return false };
+    let Some(editor) = get_editor(env, &prefs) else { return false };
+    let flag = if value { JNI_TRUE } else { JNI_FALSE };
+    if env.call_method(
+        &editor,
+        "putBoolean",
+        "(Ljava/lang/String;Z)Landroid/content/SharedPreferences$Editor;",
+        &[JValue::Object(key.as_ref()), JValue::Bool(flag)],
+    ).is_err() {
+        return false;
+    }
+    env.call_method(&editor, "apply", "()V", &[]).is_ok()
+}
 fn read_pref_set<'local>(env:&mut JNIEnv<'local>, context:&JObject<'local>, store:jint, key_id:jint) -> Option<Vec<String>> {
     let prefs=get_preferences(env,context,store)?;
     let key=get_pref_key(env,store,key_id,3)?;
@@ -428,4 +491,72 @@ pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeGetGameMemb
         return std::ptr::null_mut();
     }
     array.into_raw()
+}
+
+
+/// Save a newly selected video and update its legacy preference keys/history in Rust.
+#[no_mangle]
+pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeSelectIntroVideo<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    context: JObject<'local>,
+    uri: JString<'local>,
+) -> jboolean {
+    let Some(uri) = read_java_string(&mut env, &uri) else { return JNI_FALSE };
+    let mut rows = read_pref_string(&mut env, &context, 0, 1)
+        .map(|raw| crate::settings::parse_video_history(&raw))
+        .unwrap_or_default();
+    crate::settings::add_video_history(&mut rows, uri.clone(), 0);
+    let history = crate::settings::encode_video_history(&rows);
+
+    let uri_saved = write_pref_string(&mut env, &context, 0, 0, &uri);
+    let rotation_saved = write_pref_int(&mut env, &context, 0, 1, 0);
+    let enabled_saved = write_pref_bool(&mut env, &context, 0, 4, true);
+    let history_saved = write_pref_string(&mut env, &context, 0, 1, &history);
+    if uri_saved && rotation_saved && enabled_saved && history_saved { JNI_TRUE } else { JNI_FALSE }
+}
+
+/// Activate a video already present in the history list without changing its ordering.
+#[no_mangle]
+pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeUseIntroVideoHistory<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    context: JObject<'local>,
+    uri: JString<'local>,
+    rotation: jint,
+) -> jboolean {
+    let Some(uri) = read_java_string(&mut env, &uri) else { return JNI_FALSE };
+    let uri_saved = write_pref_string(&mut env, &context, 0, 0, &uri);
+    let rotation_saved = write_pref_int(&mut env, &context, 0, 1, rotation);
+    let enabled_saved = write_pref_bool(&mut env, &context, 0, 4, true);
+    if uri_saved && rotation_saved && enabled_saved { JNI_TRUE } else { JNI_FALSE }
+}
+
+/// Rotate the current video and keep the per-video history entry synchronized.
+#[no_mangle]
+pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeRotateIntroVideo<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    context: JObject<'local>,
+) -> jint {
+    let current = read_pref_int(&mut env, &context, 0, 1, 0).unwrap_or(0);
+    let next = crate::settings::next_video_rotation(current);
+    if !write_pref_int(&mut env, &context, 0, 1, next) {
+        return -1;
+    }
+
+    if let Some(uri) = read_pref_string(&mut env, &context, 0, 0) {
+        let raw = read_pref_string(&mut env, &context, 0, 1).unwrap_or_default();
+        let mut rows = crate::settings::parse_video_history(&raw);
+        crate::settings::update_video_rotation(&mut rows, uri, next);
+        let _ = write_pref_string(
+            &mut env,
+            &context,
+            0,
+            1,
+            &crate::settings::encode_video_history(&rows),
+        );
+    }
+
+    next
 }

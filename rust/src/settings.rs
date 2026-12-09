@@ -32,6 +32,11 @@ pub fn update_video_rotation(rows:&mut Vec<(String,i32)>, uri:String, rotation:i
     else { rows.insert(0,(uri,rotation)); }
     rows.truncate(6);
 }
+/// Advance the manual rotation control through 0, 90, 180 and 270 degrees.
+pub fn next_video_rotation(current: i32) -> i32 {
+    (current + 90).rem_euclid(360)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -60,5 +65,11 @@ mod tests {
         assert_eq!(rows[1],("b".into(),270));
         update_video_rotation(&mut rows,"c".into(),180);
         assert_eq!(rows[0],("c".into(),180));
+    }
+    #[test] fn rotation_cycles_through_quarter_turns() {
+        assert_eq!(next_video_rotation(0), 90);
+        assert_eq!(next_video_rotation(90), 180);
+        assert_eq!(next_video_rotation(180), 270);
+        assert_eq!(next_video_rotation(270), 0);
     }
 }

@@ -35,6 +35,9 @@ object RustBridge {
     external fun nativeModifyStringSet(context: Context, storeId: Int, keyId: Int, value: String, add: Boolean): Boolean
     external fun nativeHasStringSetValue(context: Context, storeId: Int, keyId: Int, value: String): Boolean
 
+    external fun nativeSelectIntroVideo(context: Context, uri: String): Boolean
+    external fun nativeUseIntroVideoHistory(context: Context, uri: String, rotation: Int): Boolean
+    external fun nativeRotateIntroVideo(context: Context): Int
     external fun nativeGetVideoHistory(context: Context): Array<String>
     external fun nativeAddVideoHistory(context: Context, uri: String, rotation: Int): Boolean
     external fun nativeUpdateVideoHistoryRotation(context: Context, uri: String, rotation: Int): Boolean
