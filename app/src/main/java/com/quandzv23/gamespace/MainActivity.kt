@@ -96,15 +96,14 @@ class MainActivity : AppCompatActivity() {
 
         val listView = findViewById<RecyclerView>(R.id.game_list)
         listView.layoutManager = LinearLayoutManager(this)
-        val games = GameListStore.getGames(this).toList().sorted()
+        val games = sortedGamePackages()
         adapter = GameAdapter(
             this, packageManager, games,
             onRemove = { pkg -> removeGame(pkg) },
             onSelect = { pkg -> selectGame(pkg) }
         )
         listView.adapter = adapter
-        games.firstOrNull { packageManager.getLaunchIntentForPackage(it) != null }
-            ?.let { selectGame(it) }
+        firstLaunchableGame(games)?.let { selectGame(it) }
 
         findViewById<TextView>(R.id.btn_add_game).setOnClickListener {
             showGameManagerDialog()
@@ -247,6 +246,18 @@ class MainActivity : AppCompatActivity() {
         introPlayer = null
     }
 
+    /** Game ordering and fallback selection policy are owned by the Rust core. */
+    private fun sortedGamePackages(): List<String> =
+        RustBridge.nativeSortPackageNames(GameListStore.getGames(this).toTypedArray()).toList()
+
+    private fun firstLaunchableGame(packages: Iterable<String>): String? {
+        // PackageManager is Android-only; selection among eligible packages is Rust policy.
+        val launchable = packages.filter {
+            packageManager.getLaunchIntentForPackage(it) != null
+        }.toTypedArray()
+        return RustBridge.nativeFirstSortedPackage(launchable)
+    }
+
     private fun clearGameSelection() {
         RustBridge.nativeSetSelectedGame(null)
         findViewById<ImageView>(R.id.showcase_icon).setImageDrawable(null)
@@ -257,11 +268,7 @@ class MainActivity : AppCompatActivity() {
     private fun removeGame(pkg: String, refreshMainList: Boolean = true) {
         GameListStore.removeGame(this, pkg)
         if (selectedGame == pkg) {
-            val nextGame = GameListStore.getGames(this)
-                .asSequence()
-                .filter { packageManager.getLaunchIntentForPackage(it) != null }
-                .sorted()
-                .firstOrNull()
+            val nextGame = firstLaunchableGame(GameListStore.getGames(this))
             if (nextGame != null) selectGame(nextGame) else clearGameSelection()
         }
         if (refreshMainList) refreshList()
@@ -666,7 +673,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun refreshList() {
-        adapter.submit(GameListStore.getGames(this).toList().sorted())
+        adapter.submit(sortedGamePackages())
     }
 
     private fun showGameManagerDialog() {
@@ -809,7 +816,8 @@ class MainActivity : AppCompatActivity() {
     private fun refreshQuickApps(row: android.widget.LinearLayout) {
         row.removeAllViews()
         val pm = packageManager
-        for (pkg in SettingsStore.getQuickApps(this).toList().sorted()) {
+        val quickApps = RustBridge.nativeSortPackageNames(SettingsStore.getQuickApps(this).toTypedArray())
+        for (pkg in quickApps) {
             val itemView = layoutInflater.inflate(R.layout.item_quick_app, row, false)
             val icon = itemView.findViewById<android.widget.ImageView>(R.id.quick_app_icon)
             val name = itemView.findViewById<TextView>(R.id.quick_app_name)

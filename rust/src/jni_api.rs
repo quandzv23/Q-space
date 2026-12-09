@@ -465,6 +465,38 @@ pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeGetSelected
 
 
 #[no_mangle]
+pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeSortPackageNames<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    packages: JObjectArray<'local>,
+) -> jobjectArray {
+    let packages = match read_java_string_array(&mut env, &packages) {
+        Some(values) => values,
+        None => return std::ptr::null_mut(),
+    };
+    let sorted = app_picker::sort_package_names(&packages);
+    make_string_array(&mut env, &sorted)
+        .map(|array| array.into_raw())
+        .unwrap_or(std::ptr::null_mut())
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeFirstSortedPackage<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    packages: JObjectArray<'local>,
+) -> jstring {
+    let packages = match read_java_string_array(&mut env, &packages) {
+        Some(values) => values,
+        None => return std::ptr::null_mut(),
+    };
+    match app_picker::first_sorted_package(&packages) {
+        Some(package) => java_string(&mut env, package),
+        None => std::ptr::null_mut(),
+    }
+}
+
+#[no_mangle]
 pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeFilterAppIndexes<'local>(
     mut env: JNIEnv<'local>,
     _this: JObject<'local>,

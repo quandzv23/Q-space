@@ -106,3 +106,45 @@ mod membership_tests {
         assert_eq!(game_membership(&packages, &[]), vec![false, false]);
     }
 }
+
+
+/// Sort package identifiers using the same deterministic ordering used by game lists.
+pub fn sort_package_names(package_names: &[String]) -> Vec<String> {
+    let mut sorted = package_names.to_vec();
+    sorted.sort();
+    sorted
+}
+
+/// Pick the first package in the canonical ordering from Android-validated candidates.
+pub fn first_sorted_package(package_names: &[String]) -> Option<String> {
+    package_names.iter().min().cloned()
+}
+
+#[cfg(test)]
+mod package_order_tests {
+    use super::{first_sorted_package, sort_package_names};
+
+    fn strings(values: &[&str]) -> Vec<String> {
+        values.iter().map(|value| (*value).to_owned()).collect()
+    }
+
+    #[test]
+    fn package_names_sort_deterministically_without_dropping_entries() {
+        let packages = strings(&["com.z.game", "com.a.game", "com.m.game"]);
+        assert_eq!(
+            sort_package_names(&packages),
+            strings(&["com.a.game", "com.m.game", "com.z.game"])
+        );
+    }
+
+    #[test]
+    fn fallback_selection_is_independent_of_set_iteration_order() {
+        let packages = strings(&["com.z.game", "com.m.game", "com.a.game"]);
+        assert_eq!(first_sorted_package(&packages).as_deref(), Some("com.a.game"));
+    }
+
+    #[test]
+    fn fallback_selection_returns_none_for_no_launchable_apps() {
+        assert_eq!(first_sorted_package(&[]), None);
+    }
+}
