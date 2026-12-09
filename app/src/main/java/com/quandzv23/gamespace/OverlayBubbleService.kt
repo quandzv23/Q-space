@@ -110,12 +110,11 @@ class OverlayBubbleService : Service() {
         windowManager.defaultDisplay.getMetrics(dm)
         screenWidthPx = dm.widthPixels
         screenHeightPx = dm.heightPixels
-        panelWidthPx = (272 * dm.density).toInt()
-        // Phải khớp với android:layout_height trong res/layout/edge_tab.xml (190dp).
-        // Trước đây dùng số "150" cứng (đơn vị px thực tế nhưng viết như dp) -> sai trên
-        // máy mật độ điểm ảnh khác 1x, giờ tính đúng theo density của máy.
-        tabHeightPx = (190 * dm.density).toInt()
-        portraitTabOffsetPx = (10 * dm.density).toInt()
+        // Rust applies the density/orientation layout policy; Android supplies current metrics.
+        val metrics = RustBridge.nativeComputeOverlayMetrics(screenWidthPx, screenHeightPx, dm.density)
+        panelWidthPx = metrics[0]
+        tabHeightPx = metrics[1]
+        portraitTabOffsetPx = metrics[2]
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -136,9 +135,8 @@ class OverlayBubbleService : Service() {
     private fun resetTabToEdge() {
         if (isPanelOpen) snapPanelClosed()
         tabParams?.let {
-            val isPortrait = screenHeightPx > screenWidthPx
-            it.x = if (isPortrait) portraitTabOffsetPx else 0
-            it.y = it.y.coerceIn(0, screenHeightPx - tabHeightPx)
+            it.x = portraitTabOffsetPx
+            it.y = RustBridge.nativeClampEdgeTabY(it.y, 0f, screenHeightPx, tabHeightPx)
             tabView?.let { tv -> try { windowManager.updateViewLayout(tv, it) } catch (e: Exception) { } }
         }
     }
@@ -396,11 +394,7 @@ class OverlayBubbleService : Service() {
             Toast.makeText(this, "Chưa cấp quyền truy cập Không làm phiền", Toast.LENGTH_SHORT).show()
             return
         }
-        val newFilter = if (nm.currentInterruptionFilter == NotificationManager.INTERRUPTION_FILTER_ALL) {
-            NotificationManager.INTERRUPTION_FILTER_NONE
-        } else {
-            NotificationManager.INTERRUPTION_FILTER_ALL
-        }
+        val newFilter = RustBridge.nativeNextDndFilter(nm.currentInterruptionFilter)
         nm.setInterruptionFilter(newFilter)
         val isOn = newFilter == NotificationManager.INTERRUPTION_FILTER_NONE
         setOverlayFlag(OverlayUiAction.SET_DND, isOn)

@@ -57,6 +57,14 @@ pub fn overlay_profile_index(state: i32) -> i32 {
     ((state as u32 & PROFILE_MASK) >> PROFILE_SHIFT) as i32
 }
 
+/// Android NotificationManager interruption filters:
+/// ALL = 1, PRIORITY = 2, NONE = 3, ALARMS = 4.
+/// Q-space follows the existing behavior: ALL switches to NONE; any other
+/// current filter switches back to ALL.
+pub fn next_dnd_filter(current_filter: i32) -> i32 {
+    if current_filter == 1 { 3 } else { 1 }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -103,5 +111,13 @@ mod tests {
     fn unknown_actions_and_flags_are_safe_noops() {
         assert_eq!(reduce_overlay_state(17, 99, 1), 17);
         assert!(!overlay_flag_enabled(17, 99));
+    }
+
+    #[test]
+    fn dnd_filter_toggles_between_all_and_none() {
+        assert_eq!(next_dnd_filter(1), 3);
+        assert_eq!(next_dnd_filter(3), 1);
+        assert_eq!(next_dnd_filter(2), 1);
+        assert_eq!(next_dnd_filter(4), 1);
     }
 }

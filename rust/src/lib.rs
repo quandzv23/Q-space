@@ -14,6 +14,7 @@ mod ui;
 mod game_state;
 mod app_picker;
 mod gesture;
+mod layout;
 
 #[cfg(test)]
 mod tests {

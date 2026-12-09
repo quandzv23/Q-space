@@ -4,7 +4,7 @@ use jni::{
     JNIEnv,
 };
 
-use crate::{app_picker, game_state, gesture, process, profiles, sysfs, ui};
+use crate::{app_picker, game_state, gesture, layout, process, profiles, sysfs, ui};
 
 fn java_string(env: &mut JNIEnv<'_>, value: String) -> jstring {
     env.new_string(value)
@@ -635,4 +635,33 @@ pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeFinishEdgeG
     panel_width: jint,
 ) -> jint {
     gesture::finish_gesture(axis, delta_x, panel_width)
+}
+
+
+#[no_mangle]
+pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeNextDndFilter(
+    _env: JNIEnv<'_>,
+    _this: JObject<'_>,
+    current_filter: jint,
+) -> jint {
+    ui::next_dnd_filter(current_filter)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeComputeOverlayMetrics(
+    mut env: JNIEnv<'_>,
+    _this: JObject<'_>,
+    screen_width: jint,
+    screen_height: jint,
+    density: jfloat,
+) -> jintArray {
+    let metrics = layout::overlay_metrics(screen_width, screen_height, density);
+    let array = match env.new_int_array(metrics.len() as jint) {
+        Ok(value) => value,
+        Err(_) => return std::ptr::null_mut(),
+    };
+    if env.set_int_array_region(&array, 0, &metrics).is_err() {
+        return std::ptr::null_mut();
+    }
+    array.into_raw()
 }
