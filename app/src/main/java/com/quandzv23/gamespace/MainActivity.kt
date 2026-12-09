@@ -771,14 +771,15 @@ class MainActivity : AppCompatActivity() {
         ) { app, checked ->
             if (checked) {
                 GameListStore.addGame(this, app.packageName)
+                val currentlySelected = selectedGame
                 val nextSelection = resolveLaunchableGame(
-                    selectedGame,
+                    currentlySelected,
                     app.packageName,
                     GameListStore.getGames(this)
                 )
-                if (nextSelection != null && nextSelection != selectedGame) {
+                if (nextSelection != null && nextSelection != currentlySelected) {
                     selectGame(nextSelection)
-                } else if (nextSelection == null && selectedGame != null) {
+                } else if (nextSelection == null && currentlySelected != null) {
                     clearGameSelection()
                 }
                 dialogView.post { refreshBothLists() }
