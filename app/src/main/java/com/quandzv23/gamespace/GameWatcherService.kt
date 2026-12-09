@@ -37,6 +37,7 @@ class GameWatcherService : Service() {
 
     // Tracks whether the Android overlay service was started in this watcher instance.
     private var bubbleStarted = false
+    private var callListenerRegistered = false
 
     @Suppress("DEPRECATION")
     private val phoneStateListener = object : PhoneStateListener() {
@@ -137,6 +138,7 @@ class GameWatcherService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     private fun checkForegroundApp() {
+        if (!callListenerRegistered) registerCallListener()
         val usm = getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
         val end = System.currentTimeMillis()
         // Keep a wider event window so a service restart during an active game can
@@ -217,22 +219,36 @@ class GameWatcherService : Service() {
         bubbleStarted = false
     }
 
-@Suppress("DEPRECATION")
+    @Suppress("DEPRECATION")
     private fun registerCallListener() {
+        if (callListenerRegistered) return
+        if (androidx.core.content.ContextCompat.checkSelfPermission(
+                this,
+                android.Manifest.permission.READ_PHONE_STATE
+            ) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            return
+        }
         try {
             val tm = getSystemService(Context.TELEPHONY_SERVICE) as TelephonyManager
             tm.listen(phoneStateListener, PhoneStateListener.LISTEN_CALL_STATE)
+            callListenerRegistered = true
         } catch (e: SecurityException) {
-            // Chưa cấp quyền READ_PHONE_STATE — bỏ qua, tính năng chặn cuộc gọi sẽ không hoạt động
+            callListenerRegistered = false
+            // Permission may be granted while this service is running; the next poll retries.
         }
     }
 
     @Suppress("DEPRECATION")
     private fun unregisterCallListener() {
+        if (!callListenerRegistered) return
         try {
             val tm = getSystemService(Context.TELEPHONY_SERVICE) as TelephonyManager
             tm.listen(phoneStateListener, PhoneStateListener.LISTEN_NONE)
-        } catch (e: Exception) { }
+        } catch (e: Exception) {
+        } finally {
+            callListenerRegistered = false
+        }
     }
 
     private fun rejectIncomingCall() {
