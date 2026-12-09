@@ -31,6 +31,7 @@ class GameWatcherService : Service() {
     private val profileInitLock = Any()
     @Volatile private var stopping = false
     private var profileInitializationFinished = false
+    private var profileSnapshotReady = false
 
     // Tracks whether the Android overlay service was started in this watcher instance.
     private var bubbleStarted = false
@@ -65,13 +66,21 @@ class GameWatcherService : Service() {
         // The persisted snapshot protects the original baseline if Android killed this process
         // while a game profile was active.
         thread(name = "QspaceProfileInit") {
-            synchronized(profileInitLock) {
-                if (!stopping) {
-                    PerfProfileManager.captureCurrentAsDefault(this@GameWatcherService)
+            while (!stopping && !profileSnapshotReady) {
+                synchronized(profileInitLock) {
                     if (!stopping) {
-                        PerfProfileManager.restoreDefault()
-                        profileInitializationFinished = true
+                        profileSnapshotReady =
+                            PerfProfileManager.captureCurrentAsDefault(this@GameWatcherService)
+                        if (profileSnapshotReady && !stopping) {
+                            // A previous process may have died with Performance applied.
+                            // Restore the persisted baseline before examining the current foreground app.
+                            PerfProfileManager.restoreDefault()
+                            profileInitializationFinished = true
+                        }
                     }
+                }
+                if (!stopping && !profileSnapshotReady) {
+                    Thread.sleep(1500)
                 }
             }
 
@@ -94,13 +103,14 @@ class GameWatcherService : Service() {
             stopping = true
             // Stop may arrive before the async initializer has run. Load an existing snapshot
             // (or capture the current baseline on first run) before restoring.
-            if (!profileInitializationFinished) {
-                PerfProfileManager.captureCurrentAsDefault(this)
-                profileInitializationFinished = true
+            if (!profileSnapshotReady) {
+                profileSnapshotReady = PerfProfileManager.captureCurrentAsDefault(this)
+                profileInitializationFinished = profileSnapshotReady
             }
-            val restored = PerfProfileManager.restoreDefault()
+            val restored = profileSnapshotReady && PerfProfileManager.restoreDefault()
             if (restored) {
                 PerfProfileManager.clearDefaultSnapshot(this)
+                profileSnapshotReady = false
             }
         }
 

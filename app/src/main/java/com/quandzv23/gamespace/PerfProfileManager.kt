@@ -26,9 +26,8 @@ object PerfProfileManager {
     fun isProcessAlive(pkg: String): Boolean =
         RustBridge.nativeIsProcessAlive(pkg)
 
-    fun captureCurrentAsDefault(context: android.content.Context) {
+    fun captureCurrentAsDefault(context: android.content.Context): Boolean =
         RustBridge.nativeCaptureCurrentAsDefault(context)
-    }
 
     fun clearDefaultSnapshot(context: android.content.Context): Boolean =
         RustBridge.nativeClearDefaultSnapshot(context)

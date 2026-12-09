@@ -46,15 +46,22 @@ pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeCaptureCurr
     mut env: JNIEnv<'local>,
     _this: JObject<'local>,
     context: JObject<'local>,
-) {
+) -> jboolean {
     let saved = read_pref_string(&mut env, &context, 2, 0)
         .and_then(|raw| profiles::DefaultsSnapshot::decode(&raw));
 
     if let Some(snapshot) = saved {
         profiles::load_default_snapshot(snapshot);
+        return JNI_TRUE;
+    }
+
+    let Some(snapshot) = profiles::capture_current_as_default() else {
+        return JNI_FALSE;
+    };
+    if write_pref_string(&mut env, &context, 2, 0, &snapshot.encode()) {
+        JNI_TRUE
     } else {
-        let snapshot = profiles::capture_current_as_default();
-        let _ = write_pref_string(&mut env, &context, 2, 0, &snapshot.encode());
+        JNI_FALSE
     }
 }
 

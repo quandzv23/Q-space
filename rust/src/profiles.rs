@@ -161,26 +161,35 @@ fn defaults() -> &'static Mutex<Defaults> {
     DEFAULTS.get_or_init(|| Mutex::new(Defaults::default()))
 }
 
-pub fn capture_current_as_default() -> DefaultsSnapshot {
-    let mut captured = match defaults().lock() {
-        Ok(value) => value,
-        Err(poisoned) => poisoned.into_inner(),
-    };
+pub fn capture_current_as_default() -> Option<DefaultsSnapshot> {
+    let cpu_governor = read_sysfs(CPU4_GOV_PATH)?;
+    let cpu0_max_freq = read_sysfs(CPU0_MAX_FREQ_PATH)?;
+    let cpu4_max_freq = read_sysfs(CPU4_MAX_FREQ_PATH)?;
+    let gpu_max_freq = read_sysfs(GPU_MAX_FREQ_PATH)?;
 
-    captured.cpu_governor = read_sysfs(CPU4_GOV_PATH).unwrap_or(captured.cpu_governor.clone());
-    captured.cpu0_max_freq =
-        read_sysfs(CPU0_MAX_FREQ_PATH).unwrap_or(captured.cpu0_max_freq.clone());
-    captured.cpu4_max_freq =
-        read_sysfs(CPU4_MAX_FREQ_PATH).unwrap_or(captured.cpu4_max_freq.clone());
-    captured.gpu_max_freq =
-        read_sysfs(GPU_MAX_FREQ_PATH).unwrap_or(captured.gpu_max_freq.clone());
-
-    if let Some(governor) = read_sysfs(GPU_GOVERNOR_PATH) {
-        captured.gpu_governor = governor;
-        captured.gpu_governor_captured = true;
+    if cpu_governor.is_empty()
+        || cpu0_max_freq.parse::<u64>().is_err()
+        || cpu4_max_freq.parse::<u64>().is_err()
+        || gpu_max_freq.parse::<u64>().is_err()
+    {
+        return None;
     }
 
-    DefaultsSnapshot::from(&*captured)
+    let (gpu_governor, gpu_governor_captured) = match read_sysfs(GPU_GOVERNOR_PATH) {
+        Some(governor) if !governor.is_empty() => (governor, true),
+        _ => ("Default".to_owned(), false),
+    };
+    let snapshot = DefaultsSnapshot {
+        cpu_governor,
+        cpu0_max_freq,
+        cpu4_max_freq,
+        gpu_max_freq,
+        gpu_governor,
+        gpu_governor_captured,
+    };
+
+    load_default_snapshot(snapshot.clone());
+    Some(snapshot)
 }
 
 /// Load the baseline captured before a previous service/process lifetime.
