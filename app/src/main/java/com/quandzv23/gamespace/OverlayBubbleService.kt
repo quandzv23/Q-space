@@ -164,7 +164,6 @@ class OverlayBubbleService : Service() {
         var startTouchX = 0f
         var startTouchY = 0f
         var startTabY = 0
-        var dragging = false
         var verticalDrag = false
         var horizontalDrag = false
 
@@ -174,7 +173,6 @@ class OverlayBubbleService : Service() {
                     startTouchX = event.rawX
                     startTouchY = event.rawY
                     startTabY = tabParams?.y ?: 260
-                    dragging = false
                     verticalDrag = false
                     horizontalDrag = false
                     if (!isPanelOpen) ensurePanelAdded()
@@ -189,7 +187,6 @@ class OverlayBubbleService : Service() {
                         else -> 0
                     }
                     val nextAxis = RustBridge.nativeClassifyEdgeGesture(dx, dy, currentAxis)
-                    dragging = nextAxis != 0
                     verticalDrag = nextAxis == 1
                     horizontalDrag = nextAxis == 2
                     if (verticalDrag) {

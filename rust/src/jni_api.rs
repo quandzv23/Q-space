@@ -354,25 +354,56 @@ pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeEvaluateFor
     _this: JObject<'local>,
     context: JObject<'local>,
     active_package: JString<'local>,
-    current_game_package: JString<'local>,
     own_package: JString<'local>,
 ) -> jint {
     let Some(active_package) = read_java_string(&mut env, &active_package) else { return 0 };
     let Some(own_package) = read_java_string(&mut env, &own_package) else { return 0 };
-    let current_game_package = if current_game_package.is_null() {
-        None
-    } else {
-        read_java_string(&mut env, &current_game_package)
-    };
     let games = read_pref_set(&mut env, &context, 1, 0).unwrap_or_default();
     let quick_apps = read_pref_set(&mut env, &context, 0, 0).unwrap_or_default();
-    crate::watcher::evaluate_foreground(
+    crate::watcher::evaluate_and_update(
         &active_package,
         &own_package,
-        current_game_package.as_deref(),
         &games,
         &quick_apps,
     ) as jint
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeCurrentGamePackage(
+    mut env: JNIEnv<'_>,
+    _this: JObject<'_>,
+) -> jstring {
+    match crate::watcher::current_game_package() {
+        Some(package) => java_string(&mut env, package),
+        None => std::ptr::null_mut(),
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeResetForegroundState(
+    _env: JNIEnv<'_>,
+    _this: JObject<'_>,
+) {
+    crate::watcher::reset_current_game();
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeShouldRejectCall(
+    _env: JNIEnv<'_>,
+    _this: JObject<'_>,
+    call_state: jint,
+    has_active_game: jboolean,
+    blocking_enabled: jboolean,
+) -> jboolean {
+    if crate::watcher::should_reject_call(
+        call_state,
+        has_active_game == JNI_TRUE,
+        blocking_enabled == JNI_TRUE,
+    ) {
+        JNI_TRUE
+    } else {
+        JNI_FALSE
+    }
 }
 
 

@@ -23,17 +23,18 @@ import android.telephony.TelephonyManager
 class GameWatcherService : Service() {
 
     private val handler = Handler(Looper.getMainLooper())
-    private var currentGamePackage: String? = null
-    private var bubbleShown = false
+    private val currentGamePackage: String?
+        get() = RustBridge.nativeCurrentGamePackage()
 
     @Suppress("DEPRECATION")
     private val phoneStateListener = object : PhoneStateListener() {
         @Suppress("DEPRECATION")
         override fun onCallStateChanged(state: Int, phoneNumber: String?) {
-            if (state == TelephonyManager.CALL_STATE_RINGING &&
-                currentGamePackage != null &&
+            if (RustBridge.nativeShouldRejectCall(
+                state,
+                currentGamePackage != null,
                 SettingsStore.isCallBlockEnabled(this@GameWatcherService)
-            ) {
+            )) {
                 rejectIncomingCall()
             }
         }
@@ -48,6 +49,7 @@ class GameWatcherService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        RustBridge.nativeResetForegroundState()
         PerfProfileManager.captureCurrentAsDefault()
         startForeground(NOTIF_ID, buildNotification())
         handler.post(pollRunnable)
@@ -61,7 +63,9 @@ class GameWatcherService : Service() {
     override fun onDestroy() {
         unregisterCallListener()
         handler.removeCallbacks(pollRunnable)
-        if (currentGamePackage != null) {
+        val hadActiveGame = currentGamePackage != null
+        RustBridge.nativeResetForegroundState()
+        if (hadActiveGame) {
             PerfProfileManager.restoreDefault()
         }
         super.onDestroy()
@@ -98,14 +102,12 @@ class GameWatcherService : Service() {
         }
         if (lastPackage == null || lastPackage == packageName) return
 
-        when (RustBridge.nativeEvaluateForegroundApp(this, lastPackage, currentGamePackage, packageName)) {
+        when (RustBridge.nativeEvaluateForegroundApp(this, lastPackage, packageName)) {
             1 -> {
-                currentGamePackage = lastPackage
                 PerfProfileManager.applyGameProfile(PerfProfileManager.Profile.PERFORMANCE)
                 showBubble()
             }
             2 -> {
-                currentGamePackage = null
                 PerfProfileManager.restoreDefault()
                 hideBubble()
             }
@@ -113,16 +115,12 @@ class GameWatcherService : Service() {
     }
 
     private fun showBubble() {
-        if (bubbleShown) return
-        bubbleShown = true
         val intent = Intent(this, OverlayBubbleService::class.java)
         intent.putExtra("target_package", currentGamePackage)
         startService(intent)
     }
 
     private fun hideBubble() {
-        if (!bubbleShown) return
-        bubbleShown = false
         stopService(Intent(this, OverlayBubbleService::class.java))
     }
 

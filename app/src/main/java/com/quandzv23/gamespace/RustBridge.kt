@@ -15,7 +15,10 @@ object RustBridge {
     external fun nativeTurnScreenOff(): Boolean
     external fun nativeIsProcessAlive(packageName: String): Boolean
     external fun nativeClearBackgroundApps(ownPackage: String, currentGamePackage: String?): Int
-    external fun nativeEvaluateForegroundApp(context: Context, activePackage: String, currentGamePackage: String?, ownPackage: String): Int
+    external fun nativeEvaluateForegroundApp(context: Context, activePackage: String, ownPackage: String): Int
+    external fun nativeCurrentGamePackage(): String?
+    external fun nativeResetForegroundState()
+    external fun nativeShouldRejectCall(callState: Int, hasActiveGame: Boolean, blockingEnabled: Boolean): Boolean
 
     external fun nativeReduceOverlayState(state: Int, action: Int, value: Int): Int
     external fun nativeOverlayFlag(state: Int, flag: Int): Boolean
