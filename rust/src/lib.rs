@@ -12,6 +12,7 @@ mod settings;
 mod watcher;
 mod ui;
 mod game_state;
+mod app_picker;
 
 #[cfg(test)]
 mod tests {

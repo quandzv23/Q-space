@@ -659,7 +659,10 @@ class MainActivity : AppCompatActivity() {
             pm.getInstalledApplications(0)
         }
             .filter { pm.getLaunchIntentForPackage(it.packageName) != null }
-            .sortedBy { pm.getApplicationLabel(it).toString() }
+
+        // Android supplies package metadata; Rust owns the ordering and search policy.
+        val appPackages = allApps.map { it.packageName }.toTypedArray()
+        val appLabels = allApps.map { pm.getApplicationLabel(it).toString() }.toTypedArray()
 
         val dialogView = layoutInflater.inflate(R.layout.dialog_game_manager, null)
         val addedList = dialogView.findViewById<RecyclerView>(R.id.list_added_games)
@@ -680,17 +683,16 @@ class MainActivity : AppCompatActivity() {
 
         var currentQuery = ""
 
-        fun matchesQuery(app: android.content.pm.ApplicationInfo): Boolean {
-            if (currentQuery.isBlank()) return true
-            return pm.getApplicationLabel(app).toString().contains(currentQuery, ignoreCase = true) ||
-                app.packageName.contains(currentQuery, ignoreCase = true)
-        }
-
         lateinit var addedAdapter: AppToggleAdapter
         lateinit var availableAdapter: AppToggleAdapter
 
         fun refreshBothLists() {
-            val filtered = allApps.filter { matchesQuery(it) }
+            val filteredIndexes = RustBridge.nativeFilterAppIndexes(
+                appPackages,
+                appLabels,
+                currentQuery
+            )
+            val filtered = filteredIndexes.mapNotNull { index -> allApps.getOrNull(index) }
             val added = filtered.filter { GameListStore.isGame(this, it.packageName) }
             val available = filtered.filter { !GameListStore.isGame(this, it.packageName) }
             // DEBUG TẠM

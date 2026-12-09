@@ -1,0 +1,75 @@
+//! Search and ordering policy for the installed-app picker.
+
+/// Return the original app indexes in label order, filtered by label or package name.
+/// Labels and package names are supplied by Android's PackageManager compatibility layer.
+pub fn filter_sorted_indexes(
+    packages: &[String],
+    labels: &[String],
+    query: &str,
+) -> Vec<i32> {
+    let count = packages.len().min(labels.len());
+    let normalized_query = query.trim().to_lowercase();
+    let mut indexes: Vec<usize> = (0..count).collect();
+
+    indexes.sort_by(|left, right| {
+        labels[*left]
+            .cmp(&labels[*right])
+            .then_with(|| left.cmp(right))
+    });
+
+    indexes
+        .into_iter()
+        .filter(|index| {
+            normalized_query.is_empty()
+                || labels[*index].to_lowercase().contains(&normalized_query)
+                || packages[*index].to_lowercase().contains(&normalized_query)
+        })
+        .map(|index| index as i32)
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn strings(values: &[&str]) -> Vec<String> {
+        values.iter().map(|value| (*value).to_owned()).collect()
+    }
+
+    #[test]
+    fn blank_search_returns_all_apps_sorted_by_label() {
+        let packages = strings(&["pkg.z", "pkg.a", "pkg.m"]);
+        let labels = strings(&["Zelda", "Alpha", "Mario"]);
+        assert_eq!(
+            filter_sorted_indexes(&packages, &labels, ""),
+            vec![1, 2, 0]
+        );
+    }
+
+    #[test]
+    fn search_matches_labels_without_case_sensitivity() {
+        let packages = strings(&["pkg.video", "pkg.game", "pkg.music"]);
+        let labels = strings(&["Video Player", "Puzzle Game", "Music"]);
+        assert_eq!(
+            filter_sorted_indexes(&packages, &labels, "gAmE"),
+            vec![1]
+        );
+    }
+
+    #[test]
+    fn search_also_matches_package_names() {
+        let packages = strings(&["com.example.game", "com.example.reader"]);
+        let labels = strings(&["Arcade", "Books"]);
+        assert_eq!(
+            filter_sorted_indexes(&packages, &labels, "EXAMPLE.GAME"),
+            vec![0]
+        );
+    }
+
+    #[test]
+    fn mismatched_metadata_lengths_are_bounded_safely() {
+        let packages = strings(&["pkg.a", "pkg.b"]);
+        let labels = strings(&["Beta"]);
+        assert_eq!(filter_sorted_indexes(&packages, &labels, ""), vec![0]);
+    }
+}

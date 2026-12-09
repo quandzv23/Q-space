@@ -1,10 +1,10 @@
 use jni::{
     objects::{JObject, JObjectArray, JString, JValue},
-    sys::{jboolean, jint, jobjectArray, jstring, JNI_FALSE, JNI_TRUE},
+    sys::{jboolean, jint, jintArray, jobjectArray, jstring, JNI_FALSE, JNI_TRUE},
     JNIEnv,
 };
 
-use crate::{game_state, process, profiles, sysfs, ui};
+use crate::{app_picker, game_state, process, profiles, sysfs, ui};
 
 fn java_string(env: &mut JNIEnv<'_>, value: String) -> jstring {
     env.new_string(value)
@@ -14,6 +14,23 @@ fn java_string(env: &mut JNIEnv<'_>, value: String) -> jstring {
 
 fn read_java_string(env: &mut JNIEnv<'_>, value: &JString<'_>) -> Option<String> {
     env.get_string(value).ok().map(|value| value.into())
+}
+
+fn read_java_string_array<'local>(
+    env: &mut JNIEnv<'local>,
+    values: &JObjectArray<'local>,
+) -> Option<Vec<String>> {
+    let length = env.get_array_length(values).ok()?;
+    let mut result = Vec::with_capacity(length as usize);
+    for index in 0..length {
+        let item = env.get_object_array_element(values, index).ok()?;
+        if item.is_null() {
+            return None;
+        }
+        let item = JString::from(item);
+        result.push(read_java_string(env, &item)?);
+    }
+    Some(result)
 }
 
 #[no_mangle]
@@ -350,4 +367,37 @@ pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeGetSelected
         Some(package_name) => java_string(&mut env, package_name),
         None => std::ptr::null_mut(),
     }
+}
+
+
+#[no_mangle]
+pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeFilterAppIndexes<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    packages: JObjectArray<'local>,
+    labels: JObjectArray<'local>,
+    query: JString<'local>,
+) -> jintArray {
+    let packages = match read_java_string_array(&mut env, &packages) {
+        Some(values) => values,
+        None => return std::ptr::null_mut(),
+    };
+    let labels = match read_java_string_array(&mut env, &labels) {
+        Some(values) => values,
+        None => return std::ptr::null_mut(),
+    };
+    let query = match read_java_string(&mut env, &query) {
+        Some(value) => value,
+        None => return std::ptr::null_mut(),
+    };
+    let indexes = app_picker::filter_sorted_indexes(&packages, &labels, &query);
+    let array = match env.new_int_array(indexes.len() as jint) {
+        Ok(value) => value,
+        Err(_) => return std::ptr::null_mut(),
+    };
+    let values: Vec<jint> = indexes;
+    if env.set_int_array_region(&array, 0, &values).is_err() {
+        return std::ptr::null_mut();
+    }
+    array.into_raw()
 }
