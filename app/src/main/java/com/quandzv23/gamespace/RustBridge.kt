@@ -20,6 +20,10 @@ object RustBridge {
     external fun nativeReduceOverlayState(state: Int, action: Int, value: Int): Int
     external fun nativeOverlayFlag(state: Int, flag: Int): Boolean
     external fun nativeOverlayProfile(state: Int): Int
+    external fun nativeClassifyEdgeGesture(dx: Float, dy: Float, currentAxis: Int): Int
+    external fun nativeClampEdgeTabY(startY: Int, deltaY: Float, screenHeight: Int, tabHeight: Int): Int
+    external fun nativeEdgePanelDragX(deltaX: Float, panelWidth: Int): Int
+    external fun nativeFinishEdgeGesture(axis: Int, deltaX: Float, panelWidth: Int): Int
     external fun nativeSetSelectedGame(packageName: String?)
     external fun nativeGetSelectedGame(): String?
     external fun nativeFilterAppIndexes(packages: Array<String>, labels: Array<String>, query: String): IntArray

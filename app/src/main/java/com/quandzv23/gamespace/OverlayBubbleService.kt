@@ -22,7 +22,6 @@ import android.view.WindowManager
 import android.widget.TextView
 import android.widget.Toast
 import kotlin.concurrent.thread
-import kotlin.math.abs
 
 /**
  * Thanh vuốt cạnh phải màn hình (edge tab) — vuốt vào trong để mở panel
@@ -184,28 +183,25 @@ class OverlayBubbleService : Service() {
                 MotionEvent.ACTION_MOVE -> {
                     val dx = event.rawX - startTouchX
                     val dy = event.rawY - startTouchY
-                    if (!dragging && (abs(dx) > 10 || abs(dy) > 10)) {
-                        dragging = true
-                        // Quyết định hướng kéo NGAY từ lúc vượt ngưỡng, giữ nguyên suốt cử chỉ
-                        if (abs(dy) > abs(dx)) verticalDrag = true else horizontalDrag = true
+                    val currentAxis = when {
+                        verticalDrag -> 1
+                        horizontalDrag -> 2
+                        else -> 0
                     }
+                    val nextAxis = RustBridge.nativeClassifyEdgeGesture(dx, dy, currentAxis)
+                    dragging = nextAxis != 0
+                    verticalDrag = nextAxis == 1
+                    horizontalDrag = nextAxis == 2
                     if (verticalDrag) {
-                        // Kéo lên/xuống: di chuyển thanh vuốt dọc theo cạnh màn hình
+                        // Rust calculates the bounded tab position; Android applies the window update.
                         tabParams?.let {
-                            it.y = (startTabY + dy).toInt().coerceIn(0, screenHeightPx - tabHeightPx)
+                            it.y = RustBridge.nativeClampEdgeTabY(startTabY, dy, screenHeightPx, tabHeightPx)
                             tabView?.let { tv -> windowManager.updateViewLayout(tv, it) }
                         }
                     } else if (horizontalDrag) {
-                        // Kéo ngang: chỉ panel trượt theo tay, thanh vuốt đứng yên tại vị
-                        // trí nghỉ của nó (không bám theo panel nữa — trước đây làm vậy
-                        // khiến thanh vuốt bị "thụt" về sát mép mỗi khi mở/đóng panel).
-                        val hiddenX = -panelWidthPx
-                        val openX = 0
-                        var newX = (hiddenX + dx).toInt()
-                        if (newX < hiddenX) newX = hiddenX
-                        if (newX > openX) newX = openX
+                        // Rust computes the constrained panel offset; Android updates the overlay window.
                         panelParams?.let {
-                            it.x = newX
+                            it.x = RustBridge.nativeEdgePanelDragX(dx, panelWidthPx)
                             panelView?.let { pv -> windowManager.updateViewLayout(pv, it) }
                         }
                     }
@@ -213,15 +209,19 @@ class OverlayBubbleService : Service() {
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     val dx = event.rawX - startTouchX
-                    when {
-                        verticalDrag -> {
-                            tabParams?.let { SettingsStore.setTabYPosition(this@OverlayBubbleService, it.y) }
-                        }
-                        horizontalDrag -> {
-                            val openedEnough = dx > panelWidthPx / 2f
-                            if (openedEnough) snapPanelOpen() else snapPanelClosed()
-                        }
-                        else -> togglePanel() // chạm nhẹ không kéo: bật/tắt panel
+                    when (RustBridge.nativeFinishEdgeGesture(
+                        when {
+                            verticalDrag -> 1
+                            horizontalDrag -> 2
+                            else -> 0
+                        },
+                        dx,
+                        panelWidthPx
+                    )) {
+                        1 -> tabParams?.let { SettingsStore.setTabYPosition(this@OverlayBubbleService, it.y) }
+                        2 -> snapPanelOpen()
+                        3 -> snapPanelClosed()
+                        else -> togglePanel()
                     }
                     true
                 }

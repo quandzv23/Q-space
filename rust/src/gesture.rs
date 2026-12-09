@@ -1,0 +1,72 @@
+//! Pure edge-panel gesture policy used by the Android overlay event adapter.
+
+/// Gesture axes: 0 = undecided, 1 = vertical, 2 = horizontal.
+pub fn classify_axis(dx: f32, dy: f32, current_axis: i32) -> i32 {
+    if current_axis == 1 || current_axis == 2 {
+        return current_axis;
+    }
+    if dx.abs() > 10.0 || dy.abs() > 10.0 {
+        if dy.abs() > dx.abs() { 1 } else { 2 }
+    } else {
+        0
+    }
+}
+
+/// Compute a tab Y coordinate while keeping the full touch target onscreen.
+pub fn clamp_tab_y(start_y: i32, delta_y: f32, screen_height: i32, tab_height: i32) -> i32 {
+    let max_y = (screen_height - tab_height).max(0);
+    ((start_y as f32 + delta_y).trunc() as i32).clamp(0, max_y)
+}
+
+/// Compute the panel X offset between its hidden and fully-open positions.
+pub fn panel_drag_x(delta_x: f32, panel_width: i32) -> i32 {
+    let width = panel_width.max(0);
+    ((-width as f32 + delta_x).trunc() as i32).clamp(-width, 0)
+}
+
+/// Return action ids: 0 = tap/toggle, 1 = save vertical position,
+/// 2 = open panel, 3 = close panel.
+pub fn finish_gesture(axis: i32, delta_x: f32, panel_width: i32) -> i32 {
+    match axis {
+        1 => 1,
+        2 if delta_x > (panel_width.max(0) as f32 / 2.0) => 2,
+        2 => 3,
+        _ => 0,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn drag_axis_is_selected_once_when_threshold_is_crossed() {
+        assert_eq!(classify_axis(0.0, 0.0, 0), 0);
+        assert_eq!(classify_axis(10.0, 0.0, 0), 0);
+        assert_eq!(classify_axis(11.0, 2.0, 0), 2);
+        assert_eq!(classify_axis(1.0, 12.0, 0), 1);
+        assert_eq!(classify_axis(100.0, 0.0, 1), 1);
+    }
+
+    #[test]
+    fn vertical_tab_drag_is_clamped_to_screen_bounds() {
+        assert_eq!(clamp_tab_y(100, -500.0, 800, 190), 0);
+        assert_eq!(clamp_tab_y(700, 500.0, 800, 190), 610);
+        assert_eq!(clamp_tab_y(200, 20.9, 800, 190), 220);
+    }
+
+    #[test]
+    fn horizontal_panel_drag_is_clamped_between_closed_and_open() {
+        assert_eq!(panel_drag_x(-200.0, 272), -272);
+        assert_eq!(panel_drag_x(1000.0, 272), 0);
+        assert_eq!(panel_drag_x(150.0, 272), -122);
+    }
+
+    #[test]
+    fn release_action_depends_on_gesture_axis_and_threshold() {
+        assert_eq!(finish_gesture(0, 0.0, 272), 0);
+        assert_eq!(finish_gesture(1, 0.0, 272), 1);
+        assert_eq!(finish_gesture(2, 137.0, 272), 2);
+        assert_eq!(finish_gesture(2, 136.0, 272), 3);
+    }
+}

@@ -1,10 +1,10 @@
 use jni::{
     objects::{JObject, JObjectArray, JString, JValue},
-    sys::{jboolean, jbooleanArray, jint, jintArray, jobjectArray, jstring, JNI_FALSE, JNI_TRUE},
+    sys::{jboolean, jbooleanArray, jfloat, jint, jintArray, jobjectArray, jstring, JNI_FALSE, JNI_TRUE},
     JNIEnv,
 };
 
-use crate::{app_picker, game_state, process, profiles, sysfs, ui};
+use crate::{app_picker, game_state, gesture, process, profiles, sysfs, ui};
 
 fn java_string(env: &mut JNIEnv<'_>, value: String) -> jstring {
     env.new_string(value)
@@ -559,4 +559,49 @@ pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeRotateIntro
     }
 
     next
+}
+
+
+#[no_mangle]
+pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeClassifyEdgeGesture(
+    _env: JNIEnv<'_>,
+    _this: JObject<'_>,
+    dx: jfloat,
+    dy: jfloat,
+    current_axis: jint,
+) -> jint {
+    gesture::classify_axis(dx, dy, current_axis)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeClampEdgeTabY(
+    _env: JNIEnv<'_>,
+    _this: JObject<'_>,
+    start_y: jint,
+    delta_y: jfloat,
+    screen_height: jint,
+    tab_height: jint,
+) -> jint {
+    gesture::clamp_tab_y(start_y, delta_y, screen_height, tab_height)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeEdgePanelDragX(
+    _env: JNIEnv<'_>,
+    _this: JObject<'_>,
+    delta_x: jfloat,
+    panel_width: jint,
+) -> jint {
+    gesture::panel_drag_x(delta_x, panel_width)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeFinishEdgeGesture(
+    _env: JNIEnv<'_>,
+    _this: JObject<'_>,
+    axis: jint,
+    delta_x: jfloat,
+    panel_width: jint,
+) -> jint {
+    gesture::finish_gesture(axis, delta_x, panel_width)
 }

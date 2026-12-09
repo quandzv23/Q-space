@@ -13,6 +13,7 @@ mod watcher;
 mod ui;
 mod game_state;
 mod app_picker;
+mod gesture;
 
 #[cfg(test)]
 mod tests {
