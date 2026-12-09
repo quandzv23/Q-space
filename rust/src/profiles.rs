@@ -1,4 +1,4 @@
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Mutex, MutexGuard, OnceLock};
 
 use crate::sysfs::{
     available_frequencies, nearest_frequency, read_sysfs, write_sysfs_verified, CPU0_GOV_PATH,
@@ -23,6 +23,17 @@ impl Profile {
             _ => None,
         }
     }
+}
+
+// Serialize every root/sysfs profile transaction across all JNI callers.
+// GameWatcherService and OverlayBubbleService may invoke the core from different threads.
+static PROFILE_OPERATION_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
+
+fn lock_profile_operation() -> MutexGuard<'static, ()> {
+    PROFILE_OPERATION_LOCK
+        .get_or_init(|| Mutex::new(()))
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
 static ACTIVE_PROFILE: OnceLock<Mutex<Profile>> = OnceLock::new();
@@ -162,6 +173,7 @@ fn defaults() -> &'static Mutex<Defaults> {
 }
 
 pub fn capture_current_as_default() -> Option<DefaultsSnapshot> {
+    let _operation = lock_profile_operation();
     let cpu_governor = read_sysfs(CPU4_GOV_PATH)?;
     let cpu0_max_freq = read_sysfs(CPU0_MAX_FREQ_PATH)?;
     let cpu4_max_freq = read_sysfs(CPU4_MAX_FREQ_PATH)?;
@@ -188,12 +200,11 @@ pub fn capture_current_as_default() -> Option<DefaultsSnapshot> {
         gpu_governor_captured,
     };
 
-    load_default_snapshot(snapshot.clone());
+    store_default_snapshot(snapshot.clone());
     Some(snapshot)
 }
 
-/// Load the baseline captured before a previous service/process lifetime.
-pub fn load_default_snapshot(snapshot: DefaultsSnapshot) {
+fn store_default_snapshot(snapshot: DefaultsSnapshot) {
     let mut captured = match defaults().lock() {
         Ok(value) => value,
         Err(poisoned) => poisoned.into_inner(),
@@ -201,7 +212,14 @@ pub fn load_default_snapshot(snapshot: DefaultsSnapshot) {
     *captured = Defaults::from(snapshot);
 }
 
+/// Load the baseline captured before a previous service/process lifetime.
+pub fn load_default_snapshot(snapshot: DefaultsSnapshot) {
+    let _operation = lock_profile_operation();
+    store_default_snapshot(snapshot);
+}
+
 pub fn apply_profile(profile: Profile) -> Vec<String> {
+    let _operation = lock_profile_operation();
     let default = match defaults().lock() {
         Ok(value) => value.clone(),
         Err(poisoned) => poisoned.into_inner().clone(),
@@ -290,6 +308,7 @@ pub fn apply_profile(profile: Profile) -> Vec<String> {
 }
 
 pub fn restore_defaults() -> bool {
+    let _operation = lock_profile_operation();
     let default = match defaults().lock() {
         Ok(value) => value.clone(),
         Err(poisoned) => poisoned.into_inner().clone(),
