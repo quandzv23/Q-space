@@ -411,6 +411,16 @@ pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeReduceOverl
 }
 
 #[no_mangle]
+pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeToggleOverlayState(
+    _env: JNIEnv<'_>,
+    _this: JObject<'_>,
+    state: jint,
+    action: jint,
+) -> jint {
+    ui::toggle_overlay_feature(state, action)
+}
+
+#[no_mangle]
 pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeOverlayFlag(
     _env: JNIEnv<'_>,
     _this: JObject<'_>,

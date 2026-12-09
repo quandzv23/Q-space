@@ -22,6 +22,7 @@ object RustBridge {
     external fun nativeShouldRejectCall(callState: Int, hasActiveGame: Boolean, blockingEnabled: Boolean): Boolean
 
     external fun nativeReduceOverlayState(state: Int, action: Int, value: Int): Int
+    external fun nativeToggleOverlayState(state: Int, action: Int): Int
     external fun nativeOverlayFlag(state: Int, flag: Int): Boolean
     external fun nativeOverlayProfile(state: Int): Int
     external fun nativeCurrentProfile(): Int

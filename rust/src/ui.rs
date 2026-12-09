@@ -136,3 +136,48 @@ mod tests {
         assert!(!dnd_filter_enabled(5));
     }
 }
+
+
+/// Toggle one overlay feature using Rust-owned state as the source of truth.
+/// Supported action ids are shared with the JNI compatibility layer (2 through 5).
+pub fn toggle_overlay_feature(state: i32, action: i32) -> i32 {
+    let flag = match action {
+        2 => DND_ON,
+        3 => TOUCH_LOCK_ON,
+        4 => CALL_BLOCK_ON,
+        5 => WIFI_OPTIMIZATION_ON,
+        _ => return state,
+    };
+    let currently_enabled = (state as u32 & flag) != 0;
+    reduce_overlay_state(state, action, if currently_enabled { 0 } else { 1 })
+}
+
+#[cfg(test)]
+mod toggle_tests {
+    use super::{overlay_flag_enabled, reduce_overlay_state, toggle_overlay_feature};
+
+    #[test]
+    fn toggle_updates_only_the_requested_feature() {
+        let initial = reduce_overlay_state(0, 3, 1);
+        let next = toggle_overlay_feature(initial, 5);
+        assert!(overlay_flag_enabled(next, 2));
+        assert!(overlay_flag_enabled(next, 4));
+        assert!(!overlay_flag_enabled(next, 3));
+        assert!(overlay_flag_enabled(next, 0) == false);
+    }
+
+    #[test]
+    fn toggle_can_enable_then_disable_each_feature() {
+        for (action, flag) in [(2, 1), (3, 2), (4, 3), (5, 4)] {
+            let enabled = toggle_overlay_feature(0, action);
+            assert!(overlay_flag_enabled(enabled, flag));
+            let disabled = toggle_overlay_feature(enabled, action);
+            assert!(!overlay_flag_enabled(disabled, flag));
+        }
+    }
+
+    #[test]
+    fn invalid_toggle_action_is_a_safe_noop() {
+        assert_eq!(toggle_overlay_feature(19, 99), 19);
+    }
+}

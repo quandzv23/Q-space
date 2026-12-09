@@ -32,6 +32,10 @@ class OverlayBubbleService : Service() {
 
     private object OverlayUiFlag {
         const val PANEL_OPEN = 0
+        const val DND = 1
+        const val TOUCH_LOCK = 2
+        const val CALL_BLOCK = 3
+        const val WIFI_OPTIMIZATION = 4
     }
 
     private object OverlayUiAction {
@@ -306,9 +310,9 @@ class OverlayBubbleService : Service() {
         setupToggleRow(
             view.findViewById(R.id.row_touchlock),
             view.findViewById(R.id.touchlock_state),
-            SettingsStore.isTouchLockEnabled(this)
+            OverlayUiAction.SET_TOUCH_LOCK,
+            OverlayUiFlag.TOUCH_LOCK
         ) { enabled ->
-            setOverlayFlag(OverlayUiAction.SET_TOUCH_LOCK, enabled)
             SettingsStore.setTouchLockEnabled(this, enabled)
             if (enabled) showTouchLock() else hideTouchLock()
         }
@@ -316,18 +320,18 @@ class OverlayBubbleService : Service() {
         setupToggleRow(
             view.findViewById(R.id.row_callblock),
             view.findViewById(R.id.callblock_state),
-            SettingsStore.isCallBlockEnabled(this)
+            OverlayUiAction.SET_CALL_BLOCK,
+            OverlayUiFlag.CALL_BLOCK
         ) { enabled ->
-            setOverlayFlag(OverlayUiAction.SET_CALL_BLOCK, enabled)
             SettingsStore.setCallBlockEnabled(this, enabled)
         }
 
         setupToggleRow(
             view.findViewById(R.id.row_wifi),
             view.findViewById(R.id.wifi_state),
-            SettingsStore.isWifiOptimizeEnabled(this)
+            OverlayUiAction.SET_WIFI_OPTIMIZATION,
+            OverlayUiFlag.WIFI_OPTIMIZATION
         ) { enabled ->
-            setOverlayFlag(OverlayUiAction.SET_WIFI_OPTIMIZATION, enabled)
             SettingsStore.setWifiOptimizeEnabled(this, enabled)
             if (enabled) enableWifiOptimization() else disableWifiOptimization()
         }
@@ -540,21 +544,31 @@ class OverlayBubbleService : Service() {
         return String.format("%02d:%02d", cal.get(java.util.Calendar.HOUR_OF_DAY), cal.get(java.util.Calendar.MINUTE))
     }
 
-    private fun setupToggleRow(row: View, stateLabel: TextView, initialOn: Boolean, onToggle: (Boolean) -> Unit) {
-        var isOn = initialOn
-        fun render() {
-            stateLabel.text = if (isOn) "Bật" else "Tắt"
+    private fun setupToggleRow(
+        row: View,
+        stateLabel: TextView,
+        action: Int,
+        flag: Int,
+        onToggle: (Boolean) -> Unit
+    ) {
+        fun render(enabled: Boolean) {
+            stateLabel.text = if (enabled) "Bật" else "Tắt"
             stateLabel.setTextColor(
-                if (isOn) resources.getColor(R.color.accent_amber, theme)
+                if (enabled) resources.getColor(R.color.accent_amber, theme)
                 else resources.getColor(R.color.text_secondary, theme)
             )
-            row.setBackgroundResource(if (isOn) R.drawable.tile_bg_active else R.drawable.tile_bg_inactive)
+            row.setBackgroundResource(
+                if (enabled) R.drawable.tile_bg_active else R.drawable.tile_bg_inactive
+            )
         }
-        render()
+
+        // The Rust reducer owns the toggle state; this view only renders its snapshot.
+        render(RustBridge.nativeOverlayFlag(overlayState, flag))
         row.setOnClickListener {
-            isOn = !isOn
-            render()
-            onToggle(isOn)
+            overlayState = RustBridge.nativeToggleOverlayState(overlayState, action)
+            val enabled = RustBridge.nativeOverlayFlag(overlayState, flag)
+            render(enabled)
+            onToggle(enabled)
         }
     }
 
@@ -671,7 +685,8 @@ class OverlayBubbleService : Service() {
         container.removeAllViews()
         val pm = packageManager
 
-        for (pkg in SettingsStore.getQuickApps(this).toList().sorted()) {
+        val quickApps = RustBridge.nativeSortPackageNames(SettingsStore.getQuickApps(this).toTypedArray())
+        for (pkg in quickApps) {
             val iconView = LayoutInflater.from(this).inflate(R.layout.item_multitask_dock_icon, container, false)
             val icon = iconView.findViewById<android.widget.ImageView>(R.id.dock_app_icon)
             try {
