@@ -58,7 +58,7 @@ pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeCaptureCurr
     let Some(snapshot) = profiles::capture_current_as_default() else {
         return JNI_FALSE;
     };
-    if write_pref_string(&mut env, &context, 2, 0, &snapshot.encode()) {
+    if write_pref_string_sync(&mut env, &context, 2, 0, &snapshot.encode()) {
         JNI_TRUE
     } else {
         JNI_FALSE
@@ -71,7 +71,7 @@ pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeClearDefaul
     _this: JObject<'local>,
     context: JObject<'local>,
 ) -> jboolean {
-    if write_pref_string(&mut env, &context, 2, 0, "") { JNI_TRUE } else { JNI_FALSE }
+    if write_pref_string_sync(&mut env, &context, 2, 0, "") { JNI_TRUE } else { JNI_FALSE }
 }
 
 #[no_mangle]
@@ -179,6 +179,35 @@ fn write_pref_string<'local>(env:&mut JNIEnv<'local>, context:&JObject<'local>, 
     if env.call_method(&editor,"putString","(Ljava/lang/String;Ljava/lang/String;)Landroid/content/SharedPreferences$Editor;",
         &[JValue::Object(key.as_ref()),JValue::Object(value.as_ref())]).is_err(){return false}
     env.call_method(&editor,"apply","()V",&[]).is_ok()
+}
+
+/// Persist the kernel baseline synchronously. Unlike UI preferences, this value
+/// must reach disk before profile changes can be applied and survive process death.
+fn write_pref_string_sync<'local>(
+    env: &mut JNIEnv<'local>,
+    context: &JObject<'local>,
+    store: jint,
+    key_id: jint,
+    text: &str,
+) -> bool {
+    let Some(prefs) = get_preferences(env, context, store) else { return false };
+    let Some(key) = get_pref_key(env, store, key_id, 2) else { return false };
+    let Ok(value) = env.new_string(text) else { return false };
+    let Some(editor) = get_editor(env, &prefs) else { return false };
+
+    if env.call_method(
+        &editor,
+        "putString",
+        "(Ljava/lang/String;Ljava/lang/String;)Landroid/content/SharedPreferences$Editor;",
+        &[JValue::Object(key.as_ref()), JValue::Object(value.as_ref())],
+    ).is_err() {
+        return false;
+    }
+
+    env.call_method(&editor, "commit", "()Z", &[])
+        .ok()
+        .and_then(|value| value.z().ok())
+        .unwrap_or(false)
 }
 
 fn read_pref_int<'local>(
