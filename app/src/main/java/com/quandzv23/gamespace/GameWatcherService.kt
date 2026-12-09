@@ -14,6 +14,7 @@ import android.provider.Settings
 import android.telecom.TelecomManager
 import android.telephony.PhoneStateListener
 import android.telephony.TelephonyManager
+import kotlin.concurrent.thread
 
 /**
  * Foreground service chạy nền, poll app đang hiển thị mỗi giây qua
@@ -26,6 +27,10 @@ class GameWatcherService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private val currentGamePackage: String?
         get() = RustBridge.nativeCurrentGamePackage()
+
+    private val profileInitLock = Any()
+    @Volatile private var stopping = false
+    private var profileInitializationFinished = false
 
     // Tracks whether the Android overlay service was started in this watcher instance.
     private var bubbleStarted = false
@@ -54,10 +59,30 @@ class GameWatcherService : Service() {
     override fun onCreate() {
         super.onCreate()
         RustBridge.nativeResetForegroundState()
-        PerfProfileManager.captureCurrentAsDefault()
         startForeground(NOTIF_ID, buildNotification())
-        handler.post(pollRunnable)
-        registerCallListener()
+
+        // Root-backed sysfs access may retry/read back several nodes; keep it off the main thread.
+        // The persisted snapshot protects the original baseline if Android killed this process
+        // while a game profile was active.
+        thread(name = "QspaceProfileInit") {
+            synchronized(profileInitLock) {
+                if (!stopping) {
+                    PerfProfileManager.captureCurrentAsDefault(this@GameWatcherService)
+                    if (!stopping) {
+                        PerfProfileManager.restoreDefault()
+                        profileInitializationFinished = true
+                    }
+                }
+            }
+
+            if (!stopping && profileInitializationFinished) {
+                handler.post {
+                    if (stopping) return@post
+                    handler.post(pollRunnable)
+                    registerCallListener()
+                }
+            }
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -65,13 +90,23 @@ class GameWatcherService : Service() {
     }
 
     override fun onDestroy() {
+        synchronized(profileInitLock) {
+            stopping = true
+            // Stop may arrive before the async initializer has run. Load an existing snapshot
+            // (or capture the current baseline on first run) before restoring.
+            if (!profileInitializationFinished) {
+                PerfProfileManager.captureCurrentAsDefault(this)
+                profileInitializationFinished = true
+            }
+            val restored = PerfProfileManager.restoreDefault()
+            if (restored) {
+                PerfProfileManager.clearDefaultSnapshot(this)
+            }
+        }
+
         unregisterCallListener()
         handler.removeCallbacks(pollRunnable)
-        val hadActiveGame = currentGamePackage != null
         RustBridge.nativeResetForegroundState()
-        if (hadActiveGame) {
-            PerfProfileManager.restoreDefault()
-        }
         // The overlay is owned by this watcher session; never leave a floating panel behind.
         hideBubble()
         super.onDestroy()

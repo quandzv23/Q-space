@@ -26,9 +26,12 @@ object PerfProfileManager {
     fun isProcessAlive(pkg: String): Boolean =
         RustBridge.nativeIsProcessAlive(pkg)
 
-    fun captureCurrentAsDefault() {
-        RustBridge.nativeCaptureCurrentAsDefault()
+    fun captureCurrentAsDefault(context: android.content.Context) {
+        RustBridge.nativeCaptureCurrentAsDefault(context)
     }
+
+    fun clearDefaultSnapshot(context: android.content.Context): Boolean =
+        RustBridge.nativeClearDefaultSnapshot(context)
 
     fun applyGameProfile(profile: Profile): List<String> {
         val result = RustBridge.nativeApplyGameProfile(profile.ordinal)

@@ -7,7 +7,8 @@ object RustBridge {
     init { System.loadLibrary("qspace_core") }
 
     external fun nativeHasRoot(): Boolean
-    external fun nativeCaptureCurrentAsDefault()
+    external fun nativeCaptureCurrentAsDefault(context: Context)
+    external fun nativeClearDefaultSnapshot(context: Context): Boolean
     external fun nativeApplyGameProfile(profile: Int): String
     external fun nativeRestoreDefault(): Boolean
     external fun nativeReadCpuUsagePercent(): Int

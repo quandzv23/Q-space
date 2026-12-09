@@ -16,6 +16,8 @@ class BootReceiver : BroadcastReceiver() {
 
         // A reboot starts a fresh UI session regardless of whether the watcher is enabled.
         SettingsStore.setIntroPlayed(context, false)
+        // Kernel sysfs settings reset during boot; the next watcher start captures a fresh baseline.
+        RustBridge.nativeClearDefaultSnapshot(context)
         if (!SettingsStore.isServiceEnabled(context)) return
 
         val serviceIntent = Intent(context, GameWatcherService::class.java)
