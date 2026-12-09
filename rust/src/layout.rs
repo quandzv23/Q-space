@@ -12,9 +12,44 @@ pub fn overlay_metrics(screen_width: i32, screen_height: i32, density: f32) -> [
     ]
 }
 
+/// Return the reduced positive screen ratio [width, height].
+/// Invalid or unavailable dimensions return [0, 0].
+pub fn reduced_aspect_ratio(screen_width: i32, screen_height: i32) -> [i32; 2] {
+    if screen_width <= 0 || screen_height <= 0 {
+        return [0, 0];
+    }
+
+    let mut a = screen_width as u32;
+    let mut b = screen_height as u32;
+    while b != 0 {
+        let remainder = a % b;
+        a = b;
+        b = remainder;
+    }
+    let divisor = a.max(1);
+    [
+        (screen_width as u32 / divisor) as i32,
+        (screen_height as u32 / divisor) as i32,
+    ]
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn aspect_ratio_is_reduced_for_portrait_and_landscape() {
+        assert_eq!(reduced_aspect_ratio(1080, 2340), [6, 13]);
+        assert_eq!(reduced_aspect_ratio(1920, 1080), [16, 9]);
+        assert_eq!(reduced_aspect_ratio(720, 1600), [9, 20]);
+    }
+
+    #[test]
+    fn invalid_screen_dimensions_return_zero_ratio() {
+        assert_eq!(reduced_aspect_ratio(0, 1080), [0, 0]);
+        assert_eq!(reduced_aspect_ratio(1080, 0), [0, 0]);
+        assert_eq!(reduced_aspect_ratio(-1, 1080), [0, 0]);
+    }
 
     #[test]
     fn dimensions_scale_with_density_using_truncation() {

@@ -196,10 +196,14 @@ class MainActivity : AppCompatActivity() {
         val dmHint = resources.displayMetrics
         val w = dmHint.widthPixels
         val h = dmHint.heightPixels
-        fun gcd(a: Int, b: Int): Int = if (b == 0) a else gcd(b, a % b)
-        val g = gcd(w, h)
+        val reducedRatio = RustBridge.nativeReducedAspectRatio(w, h)
+        val ratioText = if (reducedRatio.size >= 2 && reducedRatio[0] > 0 && reducedRatio[1] > 0) {
+            "${reducedRatio[0]}:${reducedRatio[1]}"
+        } else {
+            "không xác định"
+        }
         menuView.findViewById<TextView>(R.id.intro_video_ratio_hint).text =
-            "Tỉ lệ khuyến nghị để không viền/không cắt: ${w}×${h} (${w / g}:${h / g})"
+            "Tỉ lệ khuyến nghị để không viền/không cắt: ${w}×${h} ($ratioText)"
 
         // Trạng thái root
         val rootIcon = menuView.findViewById<TextView>(R.id.root_status_icon)

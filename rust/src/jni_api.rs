@@ -849,6 +849,24 @@ pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeDndFilterEn
 }
 
 #[no_mangle]
+pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeReducedAspectRatio(
+    mut env: JNIEnv<'_>,
+    _this: JObject<'_>,
+    screen_width: jint,
+    screen_height: jint,
+) -> jintArray {
+    let ratio = layout::reduced_aspect_ratio(screen_width, screen_height);
+    let array = match env.new_int_array(ratio.len() as jint) {
+        Ok(value) => value,
+        Err(_) => return std::ptr::null_mut(),
+    };
+    if env.set_int_array_region(&array, 0, &ratio).is_err() {
+        return std::ptr::null_mut();
+    }
+    array.into_raw()
+}
+
+#[no_mangle]
 pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeComputeOverlayMetrics(
     mut env: JNIEnv<'_>,
     _this: JObject<'_>,
