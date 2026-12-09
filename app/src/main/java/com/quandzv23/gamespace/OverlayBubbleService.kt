@@ -216,6 +216,7 @@ class OverlayBubbleService : Service() {
                             horizontalDrag -> 2
                             else -> 0
                         },
+                        startPanelX,
                         dx,
                         panelWidthPx
                     )) {

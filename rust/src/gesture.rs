@@ -26,10 +26,10 @@ pub fn panel_drag_x(start_x: i32, delta_x: f32, panel_width: i32) -> i32 {
 
 /// Return action ids: 0 = tap/toggle, 1 = save vertical position,
 /// 2 = open panel, 3 = close panel.
-pub fn finish_gesture(axis: i32, delta_x: f32, panel_width: i32) -> i32 {
+pub fn finish_gesture(axis: i32, start_x: i32, delta_x: f32, panel_width: i32) -> i32 {
     match axis {
         1 => 1,
-        2 if delta_x > (panel_width.max(0) as f32 / 2.0) => 2,
+        2 if panel_drag_x(start_x, delta_x, panel_width) > -(panel_width.max(0) / 2) => 2,
         2 => 3,
         _ => 0,
     }
@@ -70,10 +70,16 @@ mod tests {
     }
 
     #[test]
-    fn release_action_depends_on_gesture_axis_and_threshold() {
-        assert_eq!(finish_gesture(0, 0.0, 272), 0);
-        assert_eq!(finish_gesture(1, 0.0, 272), 1);
-        assert_eq!(finish_gesture(2, 137.0, 272), 2);
-        assert_eq!(finish_gesture(2, 136.0, 272), 3);
+    fn release_action_uses_final_panel_position_from_closed_or_open_state() {
+        assert_eq!(finish_gesture(0, -272, 0.0, 272), 0);
+        assert_eq!(finish_gesture(1, -272, 0.0, 272), 1);
+
+        // Starting closed: move past the halfway point to open.
+        assert_eq!(finish_gesture(2, -272, 137.0, 272), 2);
+        assert_eq!(finish_gesture(2, -272, 136.0, 272), 3);
+
+        // Starting open: a short left drag keeps the panel open; a larger one closes it.
+        assert_eq!(finish_gesture(2, 0, -100.0, 272), 2);
+        assert_eq!(finish_gesture(2, 0, -200.0, 272), 3);
     }
 }

@@ -661,10 +661,11 @@ pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeFinishEdgeG
     _env: JNIEnv<'_>,
     _this: JObject<'_>,
     axis: jint,
+    start_x: jint,
     delta_x: jfloat,
     panel_width: jint,
 ) -> jint {
-    gesture::finish_gesture(axis, delta_x, panel_width)
+    gesture::finish_gesture(axis, start_x, delta_x, panel_width)
 }
 
 
