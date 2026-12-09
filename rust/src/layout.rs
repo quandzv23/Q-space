@@ -33,9 +33,37 @@ pub fn reduced_aspect_ratio(screen_width: i32, screen_height: i32) -> [i32; 2] {
     ]
 }
 
+/// Compute the centered quick-app launch bounds using the existing Android proportions.
+/// Returns [left, top, right, bottom], preserving positive integer division semantics.
+pub fn quick_app_launch_bounds(screen_width: i32, screen_height: i32) -> [i32; 4] {
+    if screen_width <= 0 || screen_height <= 0 {
+        return [0, 0, 0, 0];
+    }
+    let width = screen_width as i64;
+    let height = screen_height as i64;
+    [
+        (width / 4) as i32,
+        (height / 6) as i32,
+        (width * 3 / 4) as i32,
+        (height * 5 / 6) as i32,
+    ]
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn quick_app_bounds_preserve_existing_fractional_screen_geometry() {
+        assert_eq!(quick_app_launch_bounds(1080, 2400), [270, 400, 810, 2000]);
+        assert_eq!(quick_app_launch_bounds(101, 201), [25, 33, 75, 167]);
+    }
+
+    #[test]
+    fn quick_app_bounds_reject_invalid_screen_dimensions() {
+        assert_eq!(quick_app_launch_bounds(0, 2400), [0, 0, 0, 0]);
+        assert_eq!(quick_app_launch_bounds(1080, -1), [0, 0, 0, 0]);
+    }
 
     #[test]
     fn aspect_ratio_is_reduced_for_portrait_and_landscape() {

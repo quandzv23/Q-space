@@ -709,9 +709,10 @@ class OverlayBubbleService : Service() {
         try {
             val dm = DisplayMetrics()
             windowManager.defaultDisplay.getMetrics(dm)
+            val boundsValues = RustBridge.nativeQuickAppLaunchBounds(dm.widthPixels, dm.heightPixels)
+            if (boundsValues.size != 4) throw IllegalStateException("Invalid quick-app launch bounds")
             val bounds = android.graphics.Rect(
-                dm.widthPixels / 4, dm.heightPixels / 6,
-                dm.widthPixels * 3 / 4, dm.heightPixels * 5 / 6
+                boundsValues[0], boundsValues[1], boundsValues[2], boundsValues[3]
             )
             val options = android.app.ActivityOptions.makeBasic()
             options.launchBounds = bounds
