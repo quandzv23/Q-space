@@ -10,6 +10,7 @@ import android.content.Intent
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.provider.Settings
 import android.telecom.TelecomManager
 import android.telephony.PhoneStateListener
 import android.telephony.TelephonyManager
@@ -25,6 +26,9 @@ class GameWatcherService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private val currentGamePackage: String?
         get() = RustBridge.nativeCurrentGamePackage()
+
+    // Tracks whether the Android overlay service was started in this watcher instance.
+    private var bubbleStarted = false
 
     @Suppress("DEPRECATION")
     private val phoneStateListener = object : PhoneStateListener() {
@@ -109,7 +113,10 @@ class GameWatcherService : Service() {
                 lastPackage = event.packageName
             }
         }
-        if (lastPackage == null || lastPackage == packageName) return
+        if (lastPackage == null || lastPackage == packageName) {
+            ensureBubbleForActiveGame()
+            return
+        }
 
         when (RustBridge.nativeEvaluateForegroundApp(this, lastPackage, packageName)) {
             1 -> {
@@ -121,16 +128,33 @@ class GameWatcherService : Service() {
                 hideBubble()
             }
         }
+        ensureBubbleForActiveGame()
+    }
+
+    private fun hasOverlayPermission(): Boolean =
+        Settings.canDrawOverlays(this)
+
+    private fun ensureBubbleForActiveGame() {
+        if (currentGamePackage != null && !bubbleStarted && hasOverlayPermission()) {
+            showBubble()
+        }
     }
 
     private fun showBubble() {
+        if (!hasOverlayPermission()) return
         val intent = Intent(this, OverlayBubbleService::class.java)
         intent.putExtra("target_package", currentGamePackage)
-        startService(intent)
+        try {
+            startService(intent)
+            bubbleStarted = true
+        } catch (e: SecurityException) {
+            bubbleStarted = false
+        }
     }
 
     private fun hideBubble() {
         stopService(Intent(this, OverlayBubbleService::class.java))
+        bubbleStarted = false
     }
 
 @Suppress("DEPRECATION")
