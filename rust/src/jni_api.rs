@@ -42,11 +42,29 @@ pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeHasRoot(
 }
 
 #[no_mangle]
-pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeCaptureCurrentAsDefault(
-    _env: JNIEnv<'_>,
-    _this: JObject<'_>,
+pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeCaptureCurrentAsDefault<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    context: JObject<'local>,
 ) {
-    profiles::capture_current_as_default();
+    let saved = read_pref_string(&mut env, &context, 2, 0)
+        .and_then(|raw| profiles::DefaultsSnapshot::decode(&raw));
+
+    if let Some(snapshot) = saved {
+        profiles::load_default_snapshot(snapshot);
+    } else {
+        let snapshot = profiles::capture_current_as_default();
+        let _ = write_pref_string(&mut env, &context, 2, 0, &snapshot.encode());
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeClearDefaultSnapshot<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    context: JObject<'local>,
+) -> jboolean {
+    if write_pref_string(&mut env, &context, 2, 0, "") { JNI_TRUE } else { JNI_FALSE }
 }
 
 #[no_mangle]
