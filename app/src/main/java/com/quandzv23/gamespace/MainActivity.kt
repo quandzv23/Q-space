@@ -103,7 +103,7 @@ class MainActivity : AppCompatActivity() {
             onSelect = { pkg -> selectGame(pkg) }
         )
         listView.adapter = adapter
-        firstLaunchableGame(games)?.let { selectGame(it) }
+        resolveLaunchableGame(null, null, games)?.let { selectGame(it) }
 
         findViewById<TextView>(R.id.btn_add_game).setOnClickListener {
             showGameManagerDialog()
@@ -254,12 +254,16 @@ class MainActivity : AppCompatActivity() {
     private fun sortedGamePackages(): List<String> =
         RustBridge.nativeSortPackageNames(GameListStore.getGames(this).toTypedArray()).toList()
 
-    private fun firstLaunchableGame(packages: Iterable<String>): String? {
-        // PackageManager is Android-only; selection among eligible packages is Rust policy.
+    private fun resolveLaunchableGame(
+        currentSelected: String?,
+        preferredPackage: String?,
+        packages: Iterable<String>
+    ): String? {
+        // PackageManager supplies launchable candidates; Rust resolves selection priority.
         val launchable = packages.filter {
             packageManager.getLaunchIntentForPackage(it) != null
         }.toTypedArray()
-        return RustBridge.nativeFirstSortedPackage(launchable)
+        return RustBridge.nativeResolveGameSelection(currentSelected, preferredPackage, launchable)
     }
 
     private fun clearGameSelection() {
@@ -272,7 +276,7 @@ class MainActivity : AppCompatActivity() {
     private fun removeGame(pkg: String, refreshMainList: Boolean = true) {
         GameListStore.removeGame(this, pkg)
         if (selectedGame == pkg) {
-            val nextGame = firstLaunchableGame(GameListStore.getGames(this))
+            val nextGame = resolveLaunchableGame(null, null, GameListStore.getGames(this))
             if (nextGame != null) selectGame(nextGame) else clearGameSelection()
         }
         if (refreshMainList) refreshList()
@@ -767,11 +771,15 @@ class MainActivity : AppCompatActivity() {
         ) { app, checked ->
             if (checked) {
                 GameListStore.addGame(this, app.packageName)
-                val currentlySelected = selectedGame
-                if (currentlySelected == null ||
-                    packageManager.getLaunchIntentForPackage(currentlySelected) == null
-                ) {
-                    selectGame(app.packageName)
+                val nextSelection = resolveLaunchableGame(
+                    selectedGame,
+                    app.packageName,
+                    GameListStore.getGames(this)
+                )
+                if (nextSelection != null && nextSelection != selectedGame) {
+                    selectGame(nextSelection)
+                } else if (nextSelection == null && selectedGame != null) {
+                    clearGameSelection()
                 }
                 dialogView.post { refreshBothLists() }
             }

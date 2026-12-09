@@ -151,14 +151,40 @@ pub fn sort_package_names(package_names: &[String]) -> Vec<String> {
     sorted
 }
 
-/// Pick the first package in the canonical ordering from Android-validated candidates.
-pub fn first_sorted_package(package_names: &[String]) -> Option<String> {
-    package_names.iter().min().cloned()
+/// Resolve the selected game consistently across add/remove/startup flows.
+/// A still-valid current selection wins; otherwise prefer the just-added package;
+/// finally choose the lexicographically first launchable candidate.
+pub fn resolve_game_selection(
+    current_selected: Option<&str>,
+    preferred_package: Option<&str>,
+    launchable_candidates: &[String],
+) -> Option<String> {
+    let contains = |candidate: &str| {
+        !candidate.is_empty() && launchable_candidates.iter().any(|item| item == candidate)
+    };
+
+    if let Some(current) = current_selected {
+        if contains(current) {
+            return Some(current.to_owned());
+        }
+    }
+
+    if let Some(preferred) = preferred_package {
+        if contains(preferred) {
+            return Some(preferred.to_owned());
+        }
+    }
+
+    launchable_candidates
+        .iter()
+        .filter(|candidate| !candidate.is_empty())
+        .min()
+        .cloned()
 }
 
 #[cfg(test)]
 mod package_order_tests {
-    use super::{first_sorted_package, sort_package_names};
+    use super::{first_sorted_package, resolve_game_selection, sort_package_names};
 
     fn strings(values: &[&str]) -> Vec<String> {
         values.iter().map(|value| (*value).to_owned()).collect()
@@ -182,5 +208,38 @@ mod package_order_tests {
     #[test]
     fn fallback_selection_returns_none_for_no_launchable_apps() {
         assert_eq!(first_sorted_package(&[]), None);
+    }
+
+    #[test]
+    fn game_selection_keeps_current_package_when_still_launchable() {
+        let candidates = strings(&["com.z.game", "com.a.game"]);
+        assert_eq!(
+            resolve_game_selection(Some("com.z.game"), Some("com.a.game"), &candidates).as_deref(),
+            Some("com.z.game")
+        );
+    }
+
+    #[test]
+    fn game_selection_prefers_newly_added_package_when_current_is_invalid() {
+        let candidates = strings(&["com.z.game", "com.new.game", "com.a.game"]);
+        assert_eq!(
+            resolve_game_selection(Some("com.removed.game"), Some("com.new.game"), &candidates).as_deref(),
+            Some("com.new.game")
+        );
+    }
+
+    #[test]
+    fn game_selection_falls_back_to_deterministic_first_candidate() {
+        let candidates = strings(&["com.z.game", "com.m.game", "com.a.game"]);
+        assert_eq!(
+            resolve_game_selection(None, None, &candidates).as_deref(),
+            Some("com.a.game")
+        );
+    }
+
+    #[test]
+    fn game_selection_returns_none_when_no_candidate_is_launchable() {
+        assert_eq!(resolve_game_selection(None, Some("com.added"), &[]), None);
+        assert_eq!(resolve_game_selection(Some(""), None, &strings(&["", ""])), None);
     }
 }
