@@ -115,12 +115,58 @@ pub fn should_reject_call(call_state: i32, has_active_game: bool, blocking_enabl
     call_state == 1 && has_active_game && blocking_enabled
 }
 
+/// Select the newest Android MOVE_TO_FOREGROUND event by its event timestamp.
+/// UsageEvents is an Android source; selection policy is kept deterministic in Rust.
+pub fn latest_foreground_package(packages: &[String], timestamps_ms: &[i64]) -> Option<String> {
+    let count = packages.len().min(timestamps_ms.len());
+    let mut latest: Option<(i64, usize)> = None;
+
+    for index in 0..count {
+        if packages[index].is_empty() {
+            continue;
+        }
+        match latest {
+            Some((timestamp, _)) if timestamps_ms[index] < timestamp => {}
+            _ => latest = Some((timestamps_ms[index], index)),
+        }
+    }
+
+    latest.map(|(_, index)| packages[index].clone())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn list(values: &[&str]) -> Vec<String> {
         values.iter().map(|value| (*value).to_owned()).collect()
+    }
+
+    #[test]
+    fn latest_foreground_event_uses_timestamp_not_input_order() {
+        let packages = list(&["com.old", "com.new", "com.middle"]);
+        assert_eq!(
+            latest_foreground_package(&packages, &[100, 300, 200]).as_deref(),
+            Some("com.new")
+        );
+    }
+
+    #[test]
+    fn latest_foreground_event_uses_last_item_when_timestamps_tie() {
+        let packages = list(&["com.first", "com.second"]);
+        assert_eq!(
+            latest_foreground_package(&packages, &[500, 500]).as_deref(),
+            Some("com.second")
+        );
+    }
+
+    #[test]
+    fn latest_foreground_event_handles_empty_and_mismatched_inputs() {
+        assert_eq!(latest_foreground_package(&[], &[]), None);
+        let packages = list(&["com.valid", "com.ignored"]);
+        assert_eq!(latest_foreground_package(&packages, &[10]), Some("com.valid".to_owned()));
+        let empty_package = list(&["", "com.valid"]);
+        assert_eq!(latest_foreground_package(&empty_package, &[100, 10]), Some("com.valid".to_owned()));
     }
 
     #[test]

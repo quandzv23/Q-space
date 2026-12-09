@@ -1,6 +1,6 @@
 use jni::{
-    objects::{JObject, JObjectArray, JString, JValue},
-    sys::{jboolean, jbooleanArray, jfloat, jint, jintArray, jobjectArray, jstring, JNI_FALSE, JNI_TRUE},
+    objects::{JLongArray, JObject, JObjectArray, JString, JValue},
+    sys::{jboolean, jbooleanArray, jfloat, jint, jintArray, jlong, jlongArray, jobjectArray, jstring, JNI_FALSE, JNI_TRUE},
     JNIEnv,
 };
 
@@ -14,6 +14,16 @@ fn java_string(env: &mut JNIEnv<'_>, value: String) -> jstring {
 
 fn read_java_string(env: &mut JNIEnv<'_>, value: &JString<'_>) -> Option<String> {
     env.get_string(value).ok().map(|value| value.into())
+}
+
+fn read_java_long_array<'local>(
+    env: &mut JNIEnv<'local>,
+    values: &JLongArray<'local>,
+) -> Option<Vec<i64>> {
+    let length = env.get_array_length(values).ok()?;
+    let mut result = vec![0 as jlong; length as usize];
+    env.get_long_array_region(values, 0, &mut result).ok()?;
+    Some(result.into_iter().map(|value| value as i64).collect())
 }
 
 fn read_java_string_array<'local>(
@@ -339,6 +349,27 @@ pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeGetVideoHis
     make_string_array(&mut env,&values).map(|v|v.into_raw()).unwrap_or(std::ptr::null_mut())
 }
 
+
+#[no_mangle]
+pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeLatestForegroundPackage<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    packages: JObjectArray<'local>,
+    timestamps_ms: JLongArray<'local>,
+) -> jstring {
+    let packages = match read_java_string_array(&mut env, &packages) {
+        Some(values) => values,
+        None => return std::ptr::null_mut(),
+    };
+    let timestamps = match read_java_long_array(&mut env, &timestamps_ms) {
+        Some(values) => values,
+        None => return std::ptr::null_mut(),
+    };
+    match crate::watcher::latest_foreground_package(&packages, &timestamps) {
+        Some(package) => java_string(&mut env, package),
+        None => std::ptr::null_mut(),
+    }
+}
 
 #[no_mangle]
 pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeEvaluateForegroundApp<'local>(

@@ -148,14 +148,23 @@ class GameWatcherService : Service() {
             // Usage access may be revoked while the service is alive; skip this poll safely.
             return
         }
-        var lastPackage: String? = null
+        val foregroundPackages = ArrayList<String>()
+        val foregroundTimestamps = ArrayList<Long>()
         val event = android.app.usage.UsageEvents.Event()
         while (events.hasNextEvent()) {
             events.getNextEvent(event)
             if (event.eventType == android.app.usage.UsageEvents.Event.MOVE_TO_FOREGROUND) {
-                lastPackage = event.packageName
+                val eventPackage = event.packageName
+                if (!eventPackage.isNullOrEmpty()) {
+                    foregroundPackages.add(eventPackage)
+                    foregroundTimestamps.add(event.timeStamp)
+                }
             }
         }
+        val lastPackage = RustBridge.nativeLatestForegroundPackage(
+            foregroundPackages.toTypedArray(),
+            foregroundTimestamps.map { it }.toLongArray()
+        )
         if (lastPackage == null || lastPackage == packageName) {
             ensureBubbleForActiveGame()
             return
