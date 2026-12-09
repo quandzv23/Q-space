@@ -9,7 +9,15 @@ Q-space.
 - `sysfs.rs`: KernelSU root shell, CPU/GPU telemetry, sysfs access, frequency
   lookup and write/read-back verification.
 - `process.rs`: package validation, process checks and background cleanup.
-- `jni_api.rs`: JNI exports consumed by the small Kotlin compatibility facade.
+- `settings.rs`: legacy preference keys, intro-video history serialization,
+  selection and rotation transitions.
+- `game_state.rs`: selected-game state.
+- `app_picker.rs`: installed-app search/sort and batched game membership.
+- `watcher.rs`: foreground-session tracker and call-block decision policy.
+- `ui.rs`: overlay state reducer and DND filter policy.
+- `gesture.rs`: edge-tab drag classification, clamping and release decisions.
+- `layout.rs`: density/orientation calculations for overlay dimensions.
+- `jni_api.rs`: JNI exports consumed by the Kotlin Android compatibility layer.
 
 Profile identifiers passed over JNI are stable: 0 = Balanced, 1 = Performance,
 2 = Battery Saver.

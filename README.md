@@ -23,15 +23,22 @@ migrated and validated.
 
 ## Rust core currently owns
 
-- KernelSU root availability checks via `su`.
-- CPU usage sampling from `/proc/stat`.
-- GPU busy telemetry from `/sys/kernel/gpu/gpu_busy`.
-- CPU/GPU performance, balanced and battery-saver profile policy.
-- CPU available-frequency discovery and nearest-step selection.
-- Sysfs writes with read-back verification and bounded retries.
-- Background app cleanup with keyboard, active-game, Q-space and media-app
-  exclusions.
-- Process liveness checks and screen-off key event.
+- KernelSU root availability checks, CPU/GPU telemetry, profile policy,
+  frequency selection, sysfs writes with read-back verification and process
+  management.
+- The legacy SharedPreferences schema, typed read/write operations, quick-app
+  and game-package sets, and intro-video history serialization.
+- Selected-game state, installed-app search/sorting, and batched game-list
+  membership decisions.
+- Foreground game-session tracking, switching between selected games, and the
+  call-block decision policy.
+- Overlay state transitions (panel, DND, touch lock, call block, Wi-Fi
+  optimization and selected profile).
+- Edge-panel gesture decisions, drag bounds, overlay dimensions and DND filter
+  selection.
+- Intro-video selection, history updates and 0/90/180/270-degree rotation
+  transitions. Android still grants the URI permission and renders thumbnails
+  and playback.
 
 ## Build requirements
 
@@ -54,13 +61,20 @@ it in `app/src/main/jniLibs` before APK packaging.
 
 ## Migration status
 
-This is an incremental migration, not a claim that every UI class is Rust yet.
-The existing Android screens and framework-bound services remain in place until
-their replacements can preserve current behavior. The next migration stages
-are: (1) move state/settings and game-selection policy into Rust, (2) replace
-the Activity screen with a Rust UI, (3) move overlay presentation to a native
-rendering surface while retaining the minimum WindowManager adapter, and
-(4) reduce Android service classes to framework lifecycle/API glue.
+The core policy and state layers have moved to Rust: settings/storage logic,
+game-list selection, foreground-session tracking, overlay state, gesture
+decisions, layout calculations and intro-video history/actions. The existing
+Android Activity and overlay views are still Kotlin/XML, and Android framework
+integrations remain in Kotlin where they depend on Activity, Service,
+WindowManager, UsageStatsManager, PackageManager, NotificationManager,
+TelephonyManager, Wi-Fi locks, wake locks, Photo Picker and Media3.
+
+The remaining major stage is the presentation layer: replace the current
+Activity/overlay rendering with a Rust UI while keeping a narrow Android host
+for lifecycle and platform APIs. That stage must be validated separately
+because changing the Activity/rendering backend affects media selection,
+permissions, overlays and service interaction. This branch is not yet a
+completed 100% Rust UI port.
 
 Do not merge this branch into `main` until Rust tests, Android builds and
 device-side regression tests pass on the Galaxy A21s / Atlas Kernel.
