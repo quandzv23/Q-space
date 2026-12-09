@@ -14,7 +14,7 @@ import android.provider.Settings
 import android.telecom.TelecomManager
 import android.telephony.PhoneStateListener
 import android.telephony.TelephonyManager
-import kotlin.concurrent.thread
+import java.util.concurrent.Executors
 
 /**
  * Foreground service chạy nền, poll app đang hiển thị mỗi giây qua
@@ -29,9 +29,12 @@ class GameWatcherService : Service() {
         get() = RustBridge.nativeCurrentGamePackage()
 
     private val profileInitLock = Any()
+    private val profileExecutor = Executors.newSingleThreadExecutor { task ->
+        Thread(task, "QspaceProfile")
+    }
     @Volatile private var stopping = false
-    private var profileInitializationFinished = false
-    private var profileSnapshotReady = false
+    @Volatile private var profileInitializationFinished = false
+    @Volatile private var profileSnapshotReady = false
 
     // Tracks whether the Android overlay service was started in this watcher instance.
     private var bubbleStarted = false
@@ -62,10 +65,9 @@ class GameWatcherService : Service() {
         RustBridge.nativeResetForegroundState()
         startForeground(NOTIF_ID, buildNotification())
 
-        // Root-backed sysfs access may retry/read back several nodes; keep it off the main thread.
-        // The persisted snapshot protects the original baseline if Android killed this process
-        // while a game profile was active.
-        thread(name = "QspaceProfileInit") {
+        // Run all root-backed profile operations on one queue. This prevents sysfs writes
+        // from blocking the app's main thread or racing each other during rapid game switches.
+        profileExecutor.execute {
             while (!stopping && !profileSnapshotReady) {
                 synchronized(profileInitLock) {
                     if (!stopping) {
@@ -101,24 +103,23 @@ class GameWatcherService : Service() {
     override fun onDestroy() {
         synchronized(profileInitLock) {
             stopping = true
-            // Stop may arrive before the async initializer has run. Load an existing snapshot
-            // (or capture the current baseline on first run) before restoring.
-            if (!profileSnapshotReady) {
-                profileSnapshotReady = PerfProfileManager.captureCurrentAsDefault(this)
-                profileInitializationFinished = profileSnapshotReady
-            }
-            val restored = profileSnapshotReady && PerfProfileManager.restoreDefault()
-            if (restored) {
-                PerfProfileManager.clearDefaultSnapshot(this)
-                profileSnapshotReady = false
-            }
         }
 
         unregisterCallListener()
         handler.removeCallbacks(pollRunnable)
         RustBridge.nativeResetForegroundState()
-        // The overlay is owned by this watcher session; never leave a floating panel behind.
         hideBubble()
+
+        // This task is queued after any in-flight apply/restore operation. It guarantees
+        // the last sysfs action is a restore, then retires the snapshot only on success.
+        profileExecutor.execute {
+            val baselineReady = profileSnapshotReady ||
+                PerfProfileManager.captureCurrentAsDefault(this@GameWatcherService)
+            if (baselineReady && PerfProfileManager.restoreDefault()) {
+                PerfProfileManager.clearDefaultSnapshot(this@GameWatcherService)
+            }
+        }
+        profileExecutor.shutdown()
         super.onDestroy()
     }
 
@@ -165,12 +166,18 @@ class GameWatcherService : Service() {
 
         when (RustBridge.nativeEvaluateForegroundApp(this, lastPackage, packageName)) {
             1 -> {
-                PerfProfileManager.applyGameProfile(PerfProfileManager.Profile.PERFORMANCE)
                 showBubble()
+                profileExecutor.execute {
+                    if (!stopping) {
+                        PerfProfileManager.applyGameProfile(PerfProfileManager.Profile.PERFORMANCE)
+                    }
+                }
             }
             2 -> {
-                PerfProfileManager.restoreDefault()
                 hideBubble()
+                profileExecutor.execute {
+                    PerfProfileManager.restoreDefault()
+                }
             }
         }
         ensureBubbleForActiveGame()
