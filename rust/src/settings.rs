@@ -50,8 +50,8 @@ mod tests {
     }
     #[test] fn history_add_moves_to_front_and_caps_six() {
         let mut rows=(0..6).map(|i|(format!("uri-{i}"),i*90)).collect::<Vec<_>>();
-        add_video_history(&mut rows,"uri-3".into(),180);
-        assert_eq!(rows.len(),6); assert_eq!(rows[0],("uri-3".into(),180));
+        add_video_history(&mut rows,"uri-new".into(),180);
+        assert_eq!(rows.len(),6); assert_eq!(rows[0],("uri-new".into(),180));
         assert!(!rows.iter().any(|(u,_)|u=="uri-5"));
     }
     #[test] fn rotation_update_preserves_existing_order() {
