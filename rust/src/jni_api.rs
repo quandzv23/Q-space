@@ -278,12 +278,6 @@ pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeModifyStrin
     if write_pref_set(&mut env,&context,store,key_id,&values){JNI_TRUE}else{JNI_FALSE}
 }
 #[no_mangle]
-pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeHasStringSetValue<'local>(mut env:JNIEnv<'local>, _this:JObject<'local>, context:JObject<'local>, store:jint, key_id:jint, value:JString<'_>)->jboolean {
-    let Some(value)=read_java_string(&mut env,&value) else{return JNI_FALSE};
-    let found=read_pref_set(&mut env,&context,store,key_id).map(|v|v.iter().any(|item|item==&value)).unwrap_or(false);
-    if found{JNI_TRUE}else{JNI_FALSE}
-}
-#[no_mangle]
 pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeGetVideoHistory<'local>(mut env:JNIEnv<'local>, _this:JObject<'local>, context:JObject<'local>)->jobjectArray {
     let raw=read_pref_string(&mut env,&context,0,1).unwrap_or_default();
     let mut values=Vec::new();

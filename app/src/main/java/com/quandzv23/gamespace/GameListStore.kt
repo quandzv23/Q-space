@@ -10,6 +10,4 @@ object GameListStore {
     fun getGames(context: Context): Set<String> = RustBridge.nativeGetStringSet(context, STORE, PACKAGES).toSet()
     fun addGame(context: Context, packageName: String) { RustBridge.nativeModifyStringSet(context, STORE, PACKAGES, packageName, true) }
     fun removeGame(context: Context, packageName: String) { RustBridge.nativeModifyStringSet(context, STORE, PACKAGES, packageName, false) }
-    fun isGame(context: Context, packageName: String): Boolean =
-        RustBridge.nativeHasStringSetValue(context, STORE, PACKAGES, packageName)
 }
