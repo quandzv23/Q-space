@@ -724,10 +724,11 @@ class MainActivity : AppCompatActivity() {
 
             val added: List<android.content.pm.ApplicationInfo>
             val available: List<android.content.pm.ApplicationInfo>
-            if (partitionIsValid) {
-                val split = 1 + partition!![0]
-                added = (1 until split).mapNotNull { index -> filtered.getOrNull(partition[index]) }
-                available = (split until partition.size).mapNotNull { index -> filtered.getOrNull(partition[index]) }
+            if (partition != null && partitionIsValid) {
+                val packed = partition
+                val split = 1 + packed[0]
+                added = (1 until split).mapNotNull { index -> filtered.getOrNull(packed[index]) }
+                available = (split until packed.size).mapNotNull { index -> filtered.getOrNull(packed[index]) }
             } else {
                 // Keep the previous JNI membership route as a safe fallback if packing fails.
                 val membership = RustBridge.nativeGetGameMembership(this, filteredPackages)
