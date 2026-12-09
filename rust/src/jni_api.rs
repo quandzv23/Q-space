@@ -129,7 +129,7 @@ fn read_pref_string<'local>(env:&mut JNIEnv<'local>, context:&JObject<'local>, s
     if value.is_null() { return None; }
     read_java_string(env,&JString::from(value))
 }
-fn write_pref_string(env:&mut JNIEnv<'_>, context:&JObject<'_>, store:jint, key_id:jint, text:&str) -> bool {
+fn write_pref_string<'local>(env:&mut JNIEnv<'local>, context:&JObject<'local>, store:jint, key_id:jint, text:&str) -> bool {
     let Some(prefs)=get_preferences(env,context,store) else{return false};
     let Some(key)=get_pref_key(env,store,key_id,2) else{return false};
     let Ok(value)=env.new_string(text) else{return false};
@@ -155,7 +155,7 @@ fn read_pref_set<'local>(env:&mut JNIEnv<'local>, context:&JObject<'local>, stor
     }
     values.sort(); values.dedup(); Some(values)
 }
-fn write_pref_set(env:&mut JNIEnv<'_>, context:&JObject<'_>, store:jint, key_id:jint, values:&[String]) -> bool {
+fn write_pref_set<'local>(env:&mut JNIEnv<'local>, context:&JObject<'local>, store:jint, key_id:jint, values:&[String]) -> bool {
     let Some(prefs)=get_preferences(env,context,store) else{return false};
     let Some(key)=get_pref_key(env,store,key_id,3) else{return false};
     let Ok(set)=env.new_object("java/util/HashSet","()V",&[]) else{return false};
@@ -178,14 +178,14 @@ fn make_string_array<'local>(env:&mut JNIEnv<'local>, values:&[String]) -> Optio
 }
 
 #[no_mangle]
-pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeGetBoolean(mut env:JNIEnv<'_>, _this:JObject<'_>, context:JObject<'_>, store:jint, key_id:jint, default:jboolean)->jboolean {
+pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeGetBoolean<'local>(mut env:JNIEnv<'local>, _this:JObject<'local>, context:JObject<'local>, store:jint, key_id:jint, default:jboolean)->jboolean {
     let Some(prefs)=get_preferences(&mut env,&context,store) else{return default};
     let Some(key)=get_pref_key(&mut env,store,key_id,0) else{return default};
     env.call_method(&prefs,"getBoolean","(Ljava/lang/String;Z)Z",&[JValue::Object(key.as_ref()),JValue::Bool(default)])
         .ok().and_then(|v|v.z().ok()).map(|v|if v{JNI_TRUE}else{JNI_FALSE}).unwrap_or(default)
 }
 #[no_mangle]
-pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativePutBoolean(mut env:JNIEnv<'_>, _this:JObject<'_>, context:JObject<'_>, store:jint, key_id:jint, value:jboolean)->jboolean {
+pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativePutBoolean<'local>(mut env:JNIEnv<'local>, _this:JObject<'local>, context:JObject<'local>, store:jint, key_id:jint, value:jboolean)->jboolean {
     let Some(prefs)=get_preferences(&mut env,&context,store) else{return JNI_FALSE};
     let Some(key)=get_pref_key(&mut env,store,key_id,0) else{return JNI_FALSE};
     let Some(editor)=get_editor(&mut env,&prefs) else{return JNI_FALSE};
@@ -194,14 +194,14 @@ pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativePutBoolean(
     if env.call_method(&editor,"apply","()V",&[]).is_ok(){JNI_TRUE}else{JNI_FALSE}
 }
 #[no_mangle]
-pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeGetInt(mut env:JNIEnv<'_>, _this:JObject<'_>, context:JObject<'_>, store:jint, key_id:jint, default:jint)->jint {
+pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeGetInt<'local>(mut env:JNIEnv<'local>, _this:JObject<'local>, context:JObject<'local>, store:jint, key_id:jint, default:jint)->jint {
     let Some(prefs)=get_preferences(&mut env,&context,store) else{return default};
     let Some(key)=get_pref_key(&mut env,store,key_id,1) else{return default};
     env.call_method(&prefs,"getInt","(Ljava/lang/String;I)I",&[JValue::Object(key.as_ref()),JValue::Int(default)])
         .ok().and_then(|v|v.i().ok()).unwrap_or(default)
 }
 #[no_mangle]
-pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativePutInt(mut env:JNIEnv<'_>, _this:JObject<'_>, context:JObject<'_>, store:jint, key_id:jint, value:jint)->jboolean {
+pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativePutInt<'local>(mut env:JNIEnv<'local>, _this:JObject<'local>, context:JObject<'local>, store:jint, key_id:jint, value:jint)->jboolean {
     let Some(prefs)=get_preferences(&mut env,&context,store) else{return JNI_FALSE};
     let Some(key)=get_pref_key(&mut env,store,key_id,1) else{return JNI_FALSE};
     let Some(editor)=get_editor(&mut env,&prefs) else{return JNI_FALSE};
@@ -210,7 +210,7 @@ pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativePutInt(mut 
     if env.call_method(&editor,"apply","()V",&[]).is_ok(){JNI_TRUE}else{JNI_FALSE}
 }
 #[no_mangle]
-pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeGetString(mut env:JNIEnv<'_>, _this:JObject<'_>, context:JObject<'_>, store:jint, key_id:jint)->jstring {
+pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeGetString<'local>(mut env:JNIEnv<'local>, _this:JObject<'local>, context:JObject<'local>, store:jint, key_id:jint)->jstring {
     let Some(prefs)=get_preferences(&mut env,&context,store) else{return std::ptr::null_mut()};
     let Some(key)=get_pref_key(&mut env,store,key_id,2) else{return std::ptr::null_mut()};
     let null=JObject::null();
@@ -219,7 +219,7 @@ pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeGetString(m
         .map(|v|v.into_raw() as jstring).unwrap_or(std::ptr::null_mut())
 }
 #[no_mangle]
-pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativePutString(mut env:JNIEnv<'_>, _this:JObject<'_>, context:JObject<'_>, store:jint, key_id:jint, value:JString<'_>)->jboolean {
+pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativePutString<'local>(mut env:JNIEnv<'local>, _this:JObject<'local>, context:JObject<'local>, store:jint, key_id:jint, value:JString<'_>)->jboolean {
     let Some(prefs)=get_preferences(&mut env,&context,store) else{return JNI_FALSE};
     let Some(key)=get_pref_key(&mut env,store,key_id,2) else{return JNI_FALSE};
     let Some(editor)=get_editor(&mut env,&prefs) else{return JNI_FALSE};
@@ -228,39 +228,39 @@ pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativePutString(m
     if env.call_method(&editor,"apply","()V",&[]).is_ok(){JNI_TRUE}else{JNI_FALSE}
 }
 #[no_mangle]
-pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeGetStringSet(mut env:JNIEnv<'_>, _this:JObject<'_>, context:JObject<'_>, store:jint, key_id:jint)->jobjectArray {
+pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeGetStringSet<'local>(mut env:JNIEnv<'local>, _this:JObject<'local>, context:JObject<'local>, store:jint, key_id:jint)->jobjectArray {
     let values=read_pref_set(&mut env,&context,store,key_id).unwrap_or_default();
     make_string_array(&mut env,&values).map(|v|v.into_raw()).unwrap_or(std::ptr::null_mut())
 }
 #[no_mangle]
-pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeModifyStringSet(mut env:JNIEnv<'_>, _this:JObject<'_>, context:JObject<'_>, store:jint, key_id:jint, value:JString<'_>, add:jboolean)->jboolean {
+pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeModifyStringSet<'local>(mut env:JNIEnv<'local>, _this:JObject<'local>, context:JObject<'local>, store:jint, key_id:jint, value:JString<'_>, add:jboolean)->jboolean {
     let Some(value)=read_java_string(&mut env,&value) else{return JNI_FALSE};
     let Some(mut values)=read_pref_set(&mut env,&context,store,key_id) else{return JNI_FALSE};
     if add==JNI_TRUE {if !values.iter().any(|v|v==&value){values.push(value)}} else {values.retain(|v|v!=&value)}
     if write_pref_set(&mut env,&context,store,key_id,&values){JNI_TRUE}else{JNI_FALSE}
 }
 #[no_mangle]
-pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeHasStringSetValue(mut env:JNIEnv<'_>, _this:JObject<'_>, context:JObject<'_>, store:jint, key_id:jint, value:JString<'_>)->jboolean {
+pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeHasStringSetValue<'local>(mut env:JNIEnv<'local>, _this:JObject<'local>, context:JObject<'local>, store:jint, key_id:jint, value:JString<'_>)->jboolean {
     let Some(value)=read_java_string(&mut env,&value) else{return JNI_FALSE};
     let found=read_pref_set(&mut env,&context,store,key_id).map(|v|v.iter().any(|item|item==&value)).unwrap_or(false);
     if found{JNI_TRUE}else{JNI_FALSE}
 }
 #[no_mangle]
-pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeGetVideoHistory(mut env:JNIEnv<'_>, _this:JObject<'_>, context:JObject<'_>)->jobjectArray {
+pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeGetVideoHistory<'local>(mut env:JNIEnv<'_>, _this:JObject<'_>, context:JObject<'_>)->jobjectArray {
     let raw=read_pref_string(&mut env,&context,0,1).unwrap_or_default();
     let mut values=Vec::new();
     for (uri,rotation) in crate::settings::parse_video_history(&raw){values.push(uri);values.push(rotation.to_string())}
     make_string_array(&mut env,&values).map(|v|v.into_raw()).unwrap_or(std::ptr::null_mut())
 }
 #[no_mangle]
-pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeAddVideoHistory(mut env:JNIEnv<'_>, _this:JObject<'_>, context:JObject<'_>, uri:JString<'_>, rotation:jint)->jboolean {
+pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeAddVideoHistory<'local>(mut env:JNIEnv<'local>, _this:JObject<'local>, context:JObject<'local>, uri:JString<'_>, rotation:jint)->jboolean {
     let Some(uri)=read_java_string(&mut env,&uri) else{return JNI_FALSE};
     let mut rows=read_pref_string(&mut env,&context,0,1).map(|v|crate::settings::parse_video_history(&v)).unwrap_or_default();
     crate::settings::add_video_history(&mut rows,uri,rotation);
     if write_pref_string(&mut env,&context,0,1,&crate::settings::encode_video_history(&rows)){JNI_TRUE}else{JNI_FALSE}
 }
 #[no_mangle]
-pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeUpdateVideoHistoryRotation(mut env:JNIEnv<'_>, _this:JObject<'_>, context:JObject<'_>, uri:JString<'_>, rotation:jint)->jboolean {
+pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeUpdateVideoHistoryRotation<'local>(mut env:JNIEnv<'local>, _this:JObject<'local>, context:JObject<'local>, uri:JString<'_>, rotation:jint)->jboolean {
     let Some(uri)=read_java_string(&mut env,&uri) else{return JNI_FALSE};
     let mut rows=read_pref_string(&mut env,&context,0,1).map(|v|crate::settings::parse_video_history(&v)).unwrap_or_default();
     crate::settings::update_video_rotation(&mut rows,uri,rotation);
