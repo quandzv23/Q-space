@@ -740,8 +740,9 @@ class MainActivity : AppCompatActivity() {
         ) { app, checked ->
             if (checked) {
                 GameListStore.addGame(this, app.packageName)
-                if (selectedGame == null ||
-                    packageManager.getLaunchIntentForPackage(selectedGame) == null
+                val currentlySelected = selectedGame
+                if (currentlySelected == null ||
+                    packageManager.getLaunchIntentForPackage(currentlySelected) == null
                 ) {
                     selectGame(app.packageName)
                 }
