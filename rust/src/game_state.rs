@@ -17,6 +17,24 @@ pub fn set_selected_game(package_name: Option<String>) {
     *selected = package_name;
 }
 
+/// Resolve and commit a selection while holding the state lock for the entire transition.
+pub fn resolve_and_set_game_selection(
+    preferred_package: Option<&str>,
+    launchable_candidates: &[String],
+) -> Option<String> {
+    let mut selected = match selected_game_lock().lock() {
+        Ok(value) => value,
+        Err(poisoned) => poisoned.into_inner(),
+    };
+    let resolved = crate::app_picker::resolve_game_selection(
+        selected.as_deref(),
+        preferred_package,
+        launchable_candidates,
+    );
+    *selected = resolved.clone();
+    resolved
+}
+
 /// Return a snapshot of the selected package.
 pub fn selected_game() -> Option<String> {
     match selected_game_lock().lock() {

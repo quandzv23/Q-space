@@ -513,13 +513,10 @@ pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeResolveAndS
         None => return std::ptr::null_mut(),
     };
 
-    let current = game_state::selected_game();
-    let resolved = app_picker::resolve_game_selection(
-        current.as_deref(),
+    let resolved = game_state::resolve_and_set_game_selection(
         preferred.as_deref(),
         &candidates,
     );
-    game_state::set_selected_game(resolved.clone());
 
     match resolved {
         Some(package) => java_string(&mut env, package),

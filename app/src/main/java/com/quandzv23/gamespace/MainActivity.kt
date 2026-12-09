@@ -266,11 +266,6 @@ class MainActivity : AppCompatActivity() {
         return RustBridge.nativeResolveAndSetGameSelection(preferredPackage, launchable)
     }
 
-    private fun clearGameSelection() {
-        RustBridge.nativeSetSelectedGame(null)
-        renderNoGameSelection()
-    }
-
     private fun renderNoGameSelection() {
         findViewById<ImageView>(R.id.showcase_icon).setImageDrawable(null)
         findViewById<ImageView>(R.id.showcase_backdrop).setImageDrawable(null)
