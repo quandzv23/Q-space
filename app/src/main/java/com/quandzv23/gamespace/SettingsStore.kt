@@ -35,13 +35,11 @@ object SettingsStore {
     fun removeQuickApp(context: Context, packageName: String) { RustBridge.nativeModifyStringSet(context, STORE, QUICK_APPS, packageName, false) }
 
     fun getIntroVideoUri(context: Context): String? = RustBridge.nativeGetString(context, STORE, INTRO_URI)
-    fun setIntroVideoUri(context: Context, uri: String?) { RustBridge.nativePutString(context, STORE, INTRO_URI, uri) }
 
     fun getIntroPlayed(context: Context): Boolean = RustBridge.nativeGetBoolean(context, STORE, INTRO_PLAYED, false)
     fun setIntroPlayed(context: Context, played: Boolean) { RustBridge.nativePutBoolean(context, STORE, INTRO_PLAYED, played) }
 
     fun getIntroVideoRotation(context: Context): Int = RustBridge.nativeGetInt(context, STORE, INTRO_ROTATION, 0)
-    fun setIntroVideoRotation(context: Context, degrees: Int) { RustBridge.nativePutInt(context, STORE, INTRO_ROTATION, degrees) }
 
     fun isIntroVideoEnabled(context: Context): Boolean = RustBridge.nativeGetBoolean(context, STORE, INTRO_VIDEO_ENABLED, true)
     fun setIntroVideoEnabled(context: Context, enabled: Boolean) { RustBridge.nativePutBoolean(context, STORE, INTRO_VIDEO_ENABLED, enabled) }
@@ -51,14 +49,6 @@ object SettingsStore {
             val uri = row.getOrNull(0) ?: return@mapNotNull null
             uri to (row.getOrNull(1)?.toIntOrNull() ?: 0)
         }
-
-    fun addIntroVideoToHistory(context: Context, uri: String, rotation: Int) {
-        RustBridge.nativeAddVideoHistory(context, uri, rotation)
-    }
-
-    fun updateIntroVideoRotationInHistory(context: Context, uri: String, rotation: Int) {
-        RustBridge.nativeUpdateVideoHistoryRotation(context, uri, rotation)
-    }
 
     fun isServiceEnabled(context: Context): Boolean = RustBridge.nativeGetBoolean(context, STORE, SERVICE_ENABLED, false)
     fun setServiceEnabled(context: Context, enabled: Boolean) { RustBridge.nativePutBoolean(context, STORE, SERVICE_ENABLED, enabled) }

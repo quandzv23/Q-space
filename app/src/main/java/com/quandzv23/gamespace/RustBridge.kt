@@ -48,6 +48,4 @@ object RustBridge {
     external fun nativeUseIntroVideoHistory(context: Context, uri: String, rotation: Int): Boolean
     external fun nativeRotateIntroVideo(context: Context): Int
     external fun nativeGetVideoHistory(context: Context): Array<String>
-    external fun nativeAddVideoHistory(context: Context, uri: String, rotation: Int): Boolean
-    external fun nativeUpdateVideoHistoryRotation(context: Context, uri: String, rotation: Int): Boolean
 }

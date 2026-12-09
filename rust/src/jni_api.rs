@@ -332,20 +332,6 @@ pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeGetVideoHis
     for (uri,rotation) in crate::settings::parse_video_history(&raw){values.push(uri);values.push(rotation.to_string())}
     make_string_array(&mut env,&values).map(|v|v.into_raw()).unwrap_or(std::ptr::null_mut())
 }
-#[no_mangle]
-pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeAddVideoHistory<'local>(mut env:JNIEnv<'local>, _this:JObject<'local>, context:JObject<'local>, uri:JString<'_>, rotation:jint)->jboolean {
-    let Some(uri)=read_java_string(&mut env,&uri) else{return JNI_FALSE};
-    let mut rows=read_pref_string(&mut env,&context,0,1).map(|v|crate::settings::parse_video_history(&v)).unwrap_or_default();
-    crate::settings::add_video_history(&mut rows,uri,rotation);
-    if write_pref_string(&mut env,&context,0,1,&crate::settings::encode_video_history(&rows)){JNI_TRUE}else{JNI_FALSE}
-}
-#[no_mangle]
-pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeUpdateVideoHistoryRotation<'local>(mut env:JNIEnv<'local>, _this:JObject<'local>, context:JObject<'local>, uri:JString<'_>, rotation:jint)->jboolean {
-    let Some(uri)=read_java_string(&mut env,&uri) else{return JNI_FALSE};
-    let mut rows=read_pref_string(&mut env,&context,0,1).map(|v|crate::settings::parse_video_history(&v)).unwrap_or_default();
-    crate::settings::update_video_rotation(&mut rows,uri,rotation);
-    if write_pref_string(&mut env,&context,0,1,&crate::settings::encode_video_history(&rows)){JNI_TRUE}else{JNI_FALSE}
-}
 
 
 #[no_mangle]
