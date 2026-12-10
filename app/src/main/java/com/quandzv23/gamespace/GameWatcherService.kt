@@ -10,6 +10,7 @@ import android.content.Intent
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.SystemClock
 import android.provider.Settings
 import android.telecom.TelecomManager
 import android.telephony.PhoneStateListener
@@ -37,6 +38,8 @@ class GameWatcherService : Service() {
 
     // Tracks whether the Android overlay service was started in this watcher instance.
     private var bubbleStarted = false
+    private var lastOverlayEnsureAtMs = 0L
+    private var initialForegroundRecoveryPending = true
     private var callListenerRegistered = false
 
     @Suppress("DEPRECATION")
@@ -143,7 +146,11 @@ class GameWatcherService : Service() {
         val end = System.currentTimeMillis()
         // Keep a wider event window so a service restart during an active game can
         // recover the most recent foreground package instead of waiting for another switch.
-        val begin = end - 10_000
+        // After a service/process restart, the game may already have been in the foreground
+        // for longer than the old 10-second window. Recover that session from recent history
+        // once; subsequent polls stay small and cheap.
+        val recoveryWindow = if (initialForegroundRecoveryPending) 24L * 60L * 60L * 1000L else 10_000L
+        val begin = end - recoveryWindow
         val events = try {
             usm.queryEvents(begin, end)
         } catch (e: SecurityException) {
@@ -163,6 +170,7 @@ class GameWatcherService : Service() {
                 }
             }
         }
+        initialForegroundRecoveryPending = false
         val lastPackage = RustBridge.nativeLatestForegroundPackage(
             foregroundPackages.toTypedArray(),
             foregroundTimestamps.map { it }.toLongArray()
@@ -202,32 +210,52 @@ class GameWatcherService : Service() {
         Settings.canDrawOverlays(this)
 
     private fun syncOverlayService(foregroundDecision: Int) {
+        val hasActiveGame = currentGamePackage != null
+        val overlayPermission = hasOverlayPermission()
+        val now = SystemClock.elapsedRealtime()
+
+        // bubbleStarted only records that startService() once succeeded; it cannot tell
+        // whether Android later detached/killed OverlayBubbleService. Treat the service as
+        // recently alive only for a short lease, then ask Rust's policy to reconcile it again.
+        val overlayRecentlyEnsured = bubbleStarted &&
+            now - lastOverlayEnsureAtMs < OVERLAY_RECONCILE_INTERVAL_MS
         when (RustBridge.nativeDecideOverlayServiceAction(
             foregroundDecision,
-            currentGamePackage != null,
-            bubbleStarted,
-            hasOverlayPermission()
+            hasActiveGame,
+            overlayRecentlyEnsured,
+            overlayPermission
         )) {
             1 -> showBubble()
             2 -> hideBubble()
         }
+
+        // Permission can be revoked while the watcher is running. Stop stale bookkeeping;
+        // when permission is granted again, the next poll will start the overlay again.
+        if (!overlayPermission && bubbleStarted) hideBubble()
     }
 
     private fun showBubble() {
-        if (!hasOverlayPermission()) return
+        if (!hasOverlayPermission()) {
+            bubbleStarted = false
+            return
+        }
+        val activePackage = currentGamePackage ?: return
         val intent = Intent(this, OverlayBubbleService::class.java)
-        intent.putExtra("target_package", currentGamePackage)
+            .putExtra("target_package", activePackage)
         try {
             startService(intent)
             bubbleStarted = true
+            lastOverlayEnsureAtMs = SystemClock.elapsedRealtime()
         } catch (e: SecurityException) {
             bubbleStarted = false
+            lastOverlayEnsureAtMs = 0L
         }
     }
 
     private fun hideBubble() {
         stopService(Intent(this, OverlayBubbleService::class.java))
         bubbleStarted = false
+        lastOverlayEnsureAtMs = 0L
     }
 
     @Suppress("DEPRECATION")
@@ -288,5 +316,6 @@ class GameWatcherService : Service() {
 
     companion object {
         private const val NOTIF_ID = 42
+        private const val OVERLAY_RECONCILE_INTERVAL_MS = 5_000L
     }
 }

@@ -119,29 +119,37 @@ class OverlayBubbleService : Service() {
         if (SettingsStore.isWifiOptimizeEnabled(this)) enableWifiOptimization()
     }
 
-    private fun refreshScreenMetrics() {
+    private fun refreshScreenMetrics(): Boolean {
         val dm = DisplayMetrics()
-        windowManager.defaultDisplay.getMetrics(dm)
+        // Real metrics keep the touch target inside the physical display even when a game
+        // switches immersive/system-bar modes or rotates between portrait and landscape.
+        @Suppress("DEPRECATION")
+        windowManager.defaultDisplay.getRealMetrics(dm)
+        val oldWidth = screenWidthPx
+        val oldHeight = screenHeightPx
+        val oldPanelWidth = panelWidthPx
+        val oldTabHeight = tabHeightPx
+        val oldOffset = portraitTabOffsetPx
         screenWidthPx = dm.widthPixels
         screenHeightPx = dm.heightPixels
-        // Rust applies the density/orientation layout policy; Android supplies current metrics.
         val metrics = RustBridge.nativeComputeOverlayMetrics(screenWidthPx, screenHeightPx, dm.density)
         panelWidthPx = metrics[0]
         tabHeightPx = metrics[1]
         portraitTabOffsetPx = metrics[2]
+        return oldWidth != screenWidthPx || oldHeight != screenHeightPx ||
+            oldPanelWidth != panelWidthPx || oldTabHeight != tabHeightPx || oldOffset != portraitTabOffsetPx
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val newPackage = intent?.getStringExtra("target_package")
-        if (newPackage != null && newPackage != targetPackage) {
-            targetPackage = newPackage
-            // Đo lại kích thước màn hình mỗi lần vào game MỚI — Service chỉ tạo (onCreate) một
-            // lần duy nhất, các lần vào game sau chỉ chạy lại onStartCommand, nên nếu không đo
-            // lại ở đây, kích thước cũ (đo từ lần đầu) sẽ dùng mãi mãi và có thể sai lệch nếu
-            // thanh điều hướng/thanh trạng thái ẩn-hiện khác nhau giữa các lần.
-            refreshScreenMetrics()
-            resetTabToEdge()
-        }
+        val targetChanged = newPackage != null && newPackage != targetPackage
+        if (targetChanged) targetPackage = newPackage
+
+        // Watcher periodically reconciles this service. Refreshing metrics here also recovers
+        // from display rotation while the overlay service itself remains alive.
+        val geometryChanged = refreshScreenMetrics()
+        if (geometryChanged || targetChanged) resetTabToEdge()
+        ensureTabAttached()
         return START_STICKY
     }
 
@@ -151,11 +159,39 @@ class OverlayBubbleService : Service() {
         tabParams?.let {
             it.x = portraitTabOffsetPx
             it.y = RustBridge.nativeClampEdgeTabY(it.y, 0f, screenHeightPx, tabHeightPx)
-            tabView?.let { tv -> try { windowManager.updateViewLayout(tv, it) } catch (e: Exception) { } }
+            tabView?.let { tv -> updateOverlayLayoutSafely(tv, it) }
+        }
+    }
+
+    private fun ensureTabAttached() {
+        if (tabView?.isAttachedToWindow == true) return
+        tabView = null
+        tabParams = null
+        addEdgeTab()
+    }
+
+    private fun updateOverlayLayoutSafely(view: View, params: WindowManager.LayoutParams): Boolean {
+        return try {
+            windowManager.updateViewLayout(view, params)
+            true
+        } catch (e: Exception) {
+            if (view === tabView) {
+                tabView = null
+                tabParams = null
+            } else if (view === panelView) {
+                panelAnimator?.cancel()
+                panelAnimator = null
+                panelView = null
+                panelParams = null
+                stopPanelStatsPolling()
+                setOverlayState(OverlayUiAction.COMPLETE_PANEL_CLOSE, 0)
+            }
+            false
         }
     }
 
     private fun addEdgeTab() {
+        if (tabView?.isAttachedToWindow == true) return
         val view = LayoutInflater.from(this).inflate(R.layout.edge_tab, null)
         tabView = view
 
@@ -167,9 +203,16 @@ class OverlayBubbleService : Service() {
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
         ).apply {
-            gravity = Gravity.TOP or Gravity.START
-            x = if (screenHeightPx > screenWidthPx) portraitTabOffsetPx else 0
-            y = SettingsStore.getTabYPosition(this@OverlayBubbleService)
+            // The handle is intentionally anchored to the physical left edge; do not let
+            // layout-direction changes move it to the opposite side unexpectedly.
+            gravity = Gravity.TOP or Gravity.LEFT
+            x = portraitTabOffsetPx
+            y = RustBridge.nativeClampEdgeTabY(
+                SettingsStore.getTabYPosition(this@OverlayBubbleService),
+                0f,
+                screenHeightPx,
+                tabHeightPx
+            )
         }
         tabParams = params
 
@@ -234,13 +277,13 @@ class OverlayBubbleService : Service() {
                         // Rust calculates the bounded tab position; Android applies the window update.
                         tabParams?.let {
                             it.y = RustBridge.nativeClampEdgeTabY(startTabY, dy, screenHeightPx, tabHeightPx)
-                            tabView?.let { tv -> windowManager.updateViewLayout(tv, it) }
+                            tabView?.let { tv -> updateOverlayLayoutSafely(tv, it) }
                         }
                     } else if (horizontalDrag) {
                         // Rust computes the constrained panel offset; Android updates the overlay window.
                         panelParams?.let {
                             it.x = RustBridge.nativeEdgePanelDragX(startPanelX, dx, panelWidthPx)
-                            panelView?.let { pv -> windowManager.updateViewLayout(pv, it) }
+                            panelView?.let { pv -> updateOverlayLayoutSafely(pv, it) }
                         }
                     }
                     true
@@ -257,11 +300,20 @@ class OverlayBubbleService : Service() {
             }
         }
 
-        windowManager.addView(view, params)
+        try {
+            windowManager.addView(view, params)
+        } catch (e: Exception) {
+            tabView = null
+            tabParams = null
+        }
     }
 
-    private fun ensurePanelAdded() {
-        if (panelView != null) return
+    private fun ensurePanelAdded(): Boolean {
+        if (panelView?.isAttachedToWindow == true) return true
+        panelAnimator?.cancel()
+        panelAnimator = null
+        panelView = null
+        panelParams = null
         val view = LayoutInflater.from(this).inflate(R.layout.sidebar_panel, null)
         val notificationManager = getSystemService(NotificationManager::class.java)
         val initialDndOn = RustBridge.nativeDndFilterEnabled(
@@ -373,8 +425,15 @@ class OverlayBubbleService : Service() {
 
         updateProfileHighlight(view)
         populateMultitaskRow(view)
-        windowManager.addView(view, params)
+        try {
+            windowManager.addView(view, params)
+        } catch (e: Exception) {
+            panelView = null
+            panelParams = null
+            return false
+        }
         startPanelStatsPolling(view)
+        return true
     }
 
     private fun togglePanel() {
@@ -383,7 +442,10 @@ class OverlayBubbleService : Service() {
 
     private fun snapPanelOpen() {
         if (isPanelOpen && !isPanelTransitioning) return
-        ensurePanelAdded()
+        if (!ensurePanelAdded()) {
+            setOverlayState(OverlayUiAction.COMPLETE_PANEL_CLOSE, 0)
+            return
+        }
         setOverlayState(OverlayUiAction.BEGIN_PANEL_OPEN, 0)
         animatePanelX(0) {
             setOverlayState(OverlayUiAction.COMPLETE_PANEL_OPEN, 0)
@@ -392,7 +454,10 @@ class OverlayBubbleService : Service() {
 
     private fun snapPanelClosed() {
         val pv = panelView
-        if (pv == null) {
+        if (pv == null || !pv.isAttachedToWindow) {
+            panelView = null
+            panelParams = null
+            stopPanelStatsPolling()
             setOverlayState(OverlayUiAction.COMPLETE_PANEL_CLOSE, 0)
             return
         }
@@ -410,7 +475,7 @@ class OverlayBubbleService : Service() {
 
     private fun animatePanelX(targetX: Int, onDone: () -> Unit) {
         val params = panelParams ?: return
-        val pv = panelView ?: return
+        val pv = panelView?.takeIf { it.isAttachedToWindow } ?: return
 
         // A new requested direction supersedes the previous animation. Clear the
         // reference before cancel so a cancelled animator cannot commit stale state.
