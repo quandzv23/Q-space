@@ -119,6 +119,12 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        findViewById<TextView>(R.id.btn_game_resolution).setOnClickListener {
+            val pkg = selectedGame
+            if (pkg == null) Toast.makeText(this, "Hãy chọn game trước", Toast.LENGTH_SHORT).show()
+            else showGameResolutionDialog(pkg)
+        }
+
         findViewById<TextView>(R.id.btn_open_settings_menu).setOnClickListener {
             showSettingsMenu(openQuickAppPickerAfter = false)
         }
@@ -279,10 +285,98 @@ class MainActivity : AppCompatActivity() {
         if (refreshMainList) refreshList()
     }
 
-    /** User-driven selection updates Rust state, then renders the Android showcase. */
-    private fun selectGame(pkg: String) {
-        RustBridge.nativeSetSelectedGame(pkg)
-        renderSelectedGame(pkg)
+    /** UI adapter for Rust-owned per-package GameManager downscaling. */
+    private fun showGameResolutionDialog(pkg: String) {
+        val saved = RustBridge.nativeGetGameResolutionScale(this, pkg)
+        val initial = if (saved in 30..90 && saved % 5 == 0) saved else 80
+        val root = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding(24, 16, 24, 8)
+        }
+        val status = TextView(this).apply {
+            text = "Đang kiểm tra GameManager..."
+            setTextColor(resources.getColor(R.color.text_secondary, theme))
+            textSize = 12f
+        }
+        val scaleText = TextView(this).apply {
+            text = "Render scale: $initial%"
+            setTextColor(resources.getColor(R.color.text_primary, theme))
+            textSize = 18f
+            setPadding(0, 16, 0, 8)
+        }
+        val seek = android.widget.SeekBar(this).apply {
+            max = 12
+            progress = ((initial - 30) / 5).coerceIn(0, 12)
+        }
+        seek.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(bar: android.widget.SeekBar?, progress: Int, fromUser: Boolean) {
+                scaleText.text = "Render scale: ${30 + progress * 5}%"
+            }
+            override fun onStartTrackingTouch(bar: android.widget.SeekBar?) = Unit
+            override fun onStopTrackingTouch(bar: android.widget.SeekBar?) = Unit
+        })
+        val hint = TextView(this).apply {
+            text = "Chỉ tác động game đã chọn. Android hỗ trợ các mức 30–90%, bước 5%. Cần thoát hoàn toàn và mở lại game."
+            setTextColor(resources.getColor(R.color.text_secondary, theme))
+            textSize = 12f
+            setPadding(0, 8, 0, 0)
+        }
+        root.addView(status)
+        root.addView(scaleText)
+        root.addView(seek)
+        root.addView(hint)
+
+        val dialog = androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle("Độ phân giải game")
+            .setView(root)
+            .setPositiveButton("Áp dụng", null)
+            .setNeutralButton("Khôi phục", null)
+            .setNegativeButton("Đóng", null)
+            .create()
+        dialog.setOnShowListener {
+            val apply = dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE)
+            val restore = dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_NEUTRAL)
+            apply.setOnClickListener {
+                apply.isEnabled = false
+                status.text = "Đang áp dụng..."
+                val percent = 30 + seek.progress * 5
+                thread {
+                    val result = RustBridge.nativeApplyGameResolution(this, pkg, percent)
+                    runOnUiThread {
+                        if (dialog.isShowing) {
+                            status.text = result
+                            apply.isEnabled = true
+                            if (result.startsWith("OK:")) {
+                                Toast.makeText(this, "Đã đặt $percent%. Hãy thoát và mở lại game.", Toast.LENGTH_LONG).show()
+                                dialog.dismiss()
+                            }
+                        }
+                    }
+                }
+            }
+            restore.setOnClickListener {
+                restore.isEnabled = false
+                status.text = "Đang khôi phục..."
+                thread {
+                    val result = RustBridge.nativeRestoreGameResolution(this, pkg)
+                    runOnUiThread {
+                        if (dialog.isShowing) {
+                            status.text = result
+                            restore.isEnabled = true
+                            if (result.startsWith("OK:")) {
+                                Toast.makeText(this, "Đã khôi phục cấu hình game.", Toast.LENGTH_SHORT).show()
+                                dialog.dismiss()
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        dialog.show()
+        thread {
+            val capability = RustBridge.nativeProbeGameResolution()
+            runOnUiThread { if (dialog.isShowing) status.text = capability }
+        }
     }
 
     private fun renderSelectedGame(pkg: String) {

@@ -6,6 +6,11 @@ import android.content.Context
 object RustBridge {
     init { System.loadLibrary("qspace_core") }
 
+    external fun nativeProbeGameResolution(): String
+    external fun nativeGetGameResolutionScale(context: Context, packageName: String): Int
+    external fun nativeApplyGameResolution(context: Context, packageName: String, scalePercent: Int): String
+    external fun nativeRestoreGameResolution(context: Context, packageName: String): String
+
     external fun nativeHasRoot(): Boolean
     external fun nativeCaptureCurrentAsDefault(context: Context): Boolean
     external fun nativeClearDefaultSnapshot(context: Context): Boolean

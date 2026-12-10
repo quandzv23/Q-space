@@ -4,7 +4,7 @@ use jni::{
     JNIEnv,
 };
 
-use crate::{app_picker, game_state, gesture, layout, process, profiles, sysfs, ui};
+use crate::{app_picker, game_state, gesture, layout, process, profiles, resolution, sysfs, ui};
 
 fn java_string(env: &mut JNIEnv<'_>, value: String) -> jstring {
     env.new_string(value)
@@ -992,4 +992,124 @@ pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeComputeOver
         return std::ptr::null_mut();
     }
     array.into_raw()
+}
+
+
+#[no_mangle]
+pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeProbeGameResolution(
+    mut env: JNIEnv<'_>,
+    _this: JObject<'_>,
+) -> jstring {
+    java_string(&mut env, resolution::capability_status())
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeGetGameResolutionScale<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    context: JObject<'local>,
+    package: JString<'local>,
+) -> jint {
+    let Some(package) = read_java_string(&mut env, &package) else { return 0 };
+    read_pref_set(&mut env, &context, 3, 0)
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|entry| resolution::SavedResolution::decode(entry))
+        .find(|saved| saved.package == package)
+        .map(|saved| saved.scale_percent as jint)
+        .unwrap_or(0)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeApplyGameResolution<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    context: JObject<'local>,
+    package: JString<'local>,
+    scale_percent: jint,
+) -> jstring {
+    let _operation = resolution::lock_resolution_operation();
+    let Some(package) = read_java_string(&mut env, &package) else {
+        return java_string(&mut env, "ERROR: Package không hợp lệ.".to_owned());
+    };
+    if !(0..=255).contains(&scale_percent) {
+        return java_string(&mut env, "ERROR: Tỷ lệ không hợp lệ.".to_owned());
+    }
+
+    let mut entries = match read_pref_set(&mut env, &context, 3, 0) {
+        Some(values) => values,
+        None => return java_string(&mut env, "ERROR: Không đọc được cấu hình Resolution.".to_owned()),
+    };
+    let previous = entries
+        .iter()
+        .filter_map(|entry| resolution::SavedResolution::decode(entry))
+        .find(|saved| saved.package == package);
+
+    let saved = match resolution::apply_game_resolution(&package, scale_percent as u8, previous.as_ref()) {
+        Ok(saved) => saved,
+        Err(error) => return java_string(&mut env, format!("ERROR: {error}")),
+    };
+
+    entries.retain(|entry| {
+        resolution::SavedResolution::decode(entry)
+            .map(|current| current.package != package)
+            .unwrap_or(true)
+    });
+    entries.push(saved.encode());
+
+    if !write_pref_set(&mut env, &context, 3, 0, &entries) {
+        let rollback = if let Some(previous) = previous.as_ref() {
+            resolution::apply_game_resolution(&package, previous.scale_percent, Some(&saved)).map(|_| ())
+        } else {
+            resolution::restore_game_resolution(&saved)
+        };
+        let detail = if rollback.is_err() {
+            " Rollback không thành công; cần kiểm tra cấu hình GameManager."
+        } else {
+            ""
+        };
+        return java_string(&mut env, format!("ERROR: Không lưu được cấu hình Resolution.{detail}"));
+    }
+
+    java_string(
+        &mut env,
+        format!("OK: Đã đặt render scale {}% cho {}. Thoát hoàn toàn và mở lại game.", saved.scale_percent, saved.package),
+    )
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeRestoreGameResolution<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    context: JObject<'local>,
+    package: JString<'local>,
+) -> jstring {
+    let _operation = resolution::lock_resolution_operation();
+    let Some(package) = read_java_string(&mut env, &package) else {
+        return java_string(&mut env, "ERROR: Package không hợp lệ.".to_owned());
+    };
+    let mut entries = match read_pref_set(&mut env, &context, 3, 0) {
+        Some(values) => values,
+        None => return java_string(&mut env, "ERROR: Không đọc được cấu hình Resolution.".to_owned()),
+    };
+    let saved = entries
+        .iter()
+        .filter_map(|entry| resolution::SavedResolution::decode(entry))
+        .find(|saved| saved.package == package);
+    let Some(saved) = saved else {
+        return java_string(&mut env, "ERROR: Game chưa có cấu hình Resolution của Q-space.".to_owned());
+    };
+
+    if let Err(error) = resolution::restore_game_resolution(&saved) {
+        return java_string(&mut env, format!("ERROR: {error}"));
+    }
+    entries.retain(|entry| {
+        resolution::SavedResolution::decode(entry)
+            .map(|current| current.package != package)
+            .unwrap_or(true)
+    });
+    if !write_pref_set(&mut env, &context, 3, 0, &entries) {
+        return java_string(&mut env, "ERROR: GameManager đã khôi phục nhưng không xóa được bản ghi Q-space.".to_owned());
+    }
+    java_string(&mut env, "OK: Đã khôi phục cấu hình GameManager ban đầu.".to_owned())
 }

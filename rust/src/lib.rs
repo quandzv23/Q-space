@@ -15,6 +15,7 @@ mod game_state;
 mod app_picker;
 mod gesture;
 mod layout;
+mod resolution;
 
 #[cfg(test)]
 mod tests {
