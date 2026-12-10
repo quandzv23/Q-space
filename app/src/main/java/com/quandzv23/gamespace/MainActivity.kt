@@ -276,6 +276,12 @@ class MainActivity : AppCompatActivity() {
         findViewById<TextView>(R.id.showcase_name).text = "Chưa chọn game"
     }
 
+    /** User selection is committed to Rust before the Android showcase is rendered. */
+    private fun selectGame(pkg: String) {
+        RustBridge.nativeSetSelectedGame(pkg)
+        renderSelectedGame(pkg)
+    }
+
     private fun removeGame(pkg: String, refreshMainList: Boolean = true) {
         GameListStore.removeGame(this, pkg)
         if (selectedGame == pkg) {
