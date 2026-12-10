@@ -1,4 +1,4 @@
-name: Build Q-space APK
+name: Build Q-space APK and Permission Module
 
 on:
   push:
@@ -53,6 +53,36 @@ jobs:
 
       - name: Build debug APK
         run: ./gradlew assembleDebug
+
+      - name: Validate root permission module
+        run: |
+          set -eu
+          for script in module/*.sh; do
+            sh -n "$script"
+          done
+          grep -qx 'id=qspace_permission_helper' module/module.prop
+          grep -qx 'author=quandzvl25' module/module.prop
+          grep -q 'com.quandzv23.gamespace' module/grant.sh
+
+      - name: Package root permission module
+        run: |
+          set -eu
+          mkdir -p dist
+          chmod 0755 module/*.sh
+          (
+            cd module
+            zip -9 "$GITHUB_WORKSPACE/dist/qspace-permission-helper-module.zip" \
+              module.prop customize.sh grant.sh service.sh action.sh README.md
+          )
+          unzip -t dist/qspace-permission-helper-module.zip
+          unzip -Z1 dist/qspace-permission-helper-module.zip | grep -qx 'module.prop'
+          unzip -Z1 dist/qspace-permission-helper-module.zip | grep -qx 'service.sh'
+
+      - name: Upload permission module
+        uses: actions/upload-artifact@v4
+        with:
+          name: qspace-permission-helper-module
+          path: dist/qspace-permission-helper-module.zip
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
