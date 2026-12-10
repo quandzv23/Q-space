@@ -17,9 +17,9 @@ pub fn classify_axis(dx: f32, dy: f32, current_axis: i32) -> i32 {
     let abs_dy = dy.abs();
     if abs_dx.max(abs_dy) <= TOUCH_SLOP_PX {
         0
-    } else if abs_dy >= abs_dx * AXIS_DOMINANCE {
+    } else if abs_dy > abs_dx * AXIS_DOMINANCE {
         1
-    } else if abs_dx >= abs_dy * AXIS_DOMINANCE {
+    } else if abs_dx > abs_dy * AXIS_DOMINANCE {
         2
     } else {
         0
