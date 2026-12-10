@@ -1,5 +1,5 @@
 #!/system/bin/sh
-MODDIR=\${0%/*}
+MODDIR="$(dirname "$0")"
 
 . "$MODDIR/grant.sh"
 if qspace_apply_permissions; then
