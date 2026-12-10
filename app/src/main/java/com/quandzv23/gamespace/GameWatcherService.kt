@@ -40,6 +40,7 @@ class GameWatcherService : Service() {
     private var bubbleStarted = false
     private var lastOverlayEnsureAtMs = 0L
     private var initialForegroundRecoveryPending = true
+    private var lastForegroundRecoveryAtMs = 0L
     private var callListenerRegistered = false
 
     @Suppress("DEPRECATION")
@@ -149,7 +150,11 @@ class GameWatcherService : Service() {
         // After a service/process restart, the game may already have been in the foreground
         // for longer than the old 10-second window. Recover that session from recent history
         // once; subsequent polls stay small and cheap.
-        val recoveryWindow = if (initialForegroundRecoveryPending) 24L * 60L * 60L * 1000L else 10_000L
+        val elapsedNow = SystemClock.elapsedRealtime()
+        val shouldRecoverForeground = initialForegroundRecoveryPending &&
+            (lastForegroundRecoveryAtMs == 0L || elapsedNow - lastForegroundRecoveryAtMs >= 30_000L)
+        if (shouldRecoverForeground) lastForegroundRecoveryAtMs = elapsedNow
+        val recoveryWindow = if (shouldRecoverForeground) 24L * 60L * 60L * 1000L else 10_000L
         val begin = end - recoveryWindow
         val events = try {
             usm.queryEvents(begin, end)
@@ -170,7 +175,7 @@ class GameWatcherService : Service() {
                 }
             }
         }
-        initialForegroundRecoveryPending = false
+        if (foregroundPackages.isNotEmpty()) initialForegroundRecoveryPending = false
         val lastPackage = RustBridge.nativeLatestForegroundPackage(
             foregroundPackages.toTypedArray(),
             foregroundTimestamps.map { it }.toLongArray()

@@ -119,11 +119,11 @@ class OverlayBubbleService : Service() {
         if (SettingsStore.isWifiOptimizeEnabled(this)) enableWifiOptimization()
     }
 
+    @Suppress("DEPRECATION")
     private fun refreshScreenMetrics(): Boolean {
         val dm = DisplayMetrics()
         // Real metrics keep the touch target inside the physical display even when a game
         // switches immersive/system-bar modes or rotates between portrait and landscape.
-        @Suppress("DEPRECATION")
         windowManager.defaultDisplay.getRealMetrics(dm)
         val oldWidth = screenWidthPx
         val oldHeight = screenHeightPx
