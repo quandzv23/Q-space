@@ -138,8 +138,24 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        ensureGameWatcherRunning()
         statsRunning = true
         statsHandler.post(statsRunnable)
+    }
+
+    /** Start foreground recognition automatically; the switch remains an explicit opt-out. */
+    private fun ensureGameWatcherRunning() {
+        if (!SettingsStore.isServiceEnabled(this)) return
+        if (!hasUsageAccess() || !Settings.canDrawOverlays(this)) return
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                startForegroundService(Intent(this, GameWatcherService::class.java))
+            } else {
+                startService(Intent(this, GameWatcherService::class.java))
+            }
+        } catch (_: Exception) {
+            Toast.makeText(this, "Không thể khởi động nhận diện game. Kiểm tra quyền nền của Q-space.", Toast.LENGTH_LONG).show()
+        }
     }
 
     /**
@@ -163,11 +179,20 @@ class MainActivity : AppCompatActivity() {
         switch.setOnCheckedChangeListener { _, isChecked ->
             SettingsStore.setServiceEnabled(this, isChecked)
             if (isChecked) {
-                startForegroundService(Intent(this, GameWatcherService::class.java))
-                Toast.makeText(this, "Qspace đang chạy nền, tự khởi động lại sau khi mở máy", Toast.LENGTH_SHORT).show()
+                if (!hasUsageAccess() || !Settings.canDrawOverlays(this)) {
+                    Toast.makeText(this, "Cần cấp Usage Access và quyền hiển thị trên ứng dụng khác để tự nhận game.", Toast.LENGTH_LONG).show()
+                    ensurePermissions()
+                } else {
+                    ensureGameWatcherRunning()
+                    Toast.makeText(this, "Q-space sẽ tự nhận game đã thêm và ẩn thanh khi thoát game.", Toast.LENGTH_SHORT).show()
+                }
             } else {
                 stopService(Intent(this, GameWatcherService::class.java))
             }
+        }
+
+        menuView.findViewById<TextView>(R.id.btn_edge_tab_position).setOnClickListener {
+            showEdgeTabPositionDialog()
         }
 
         // Video mở app
@@ -236,6 +261,66 @@ class MainActivity : AppCompatActivity() {
                 refreshQuickApps(quickAppsRow)
             }
         }
+    }
+
+    private fun showEdgeTabPositionDialog() {
+        val displayMetrics = android.util.DisplayMetrics()
+        @Suppress("DEPRECATION")
+        windowManager.defaultDisplay.getRealMetrics(displayMetrics)
+        val overlayMetrics = RustBridge.nativeComputeOverlayMetrics(
+            displayMetrics.widthPixels,
+            displayMetrics.heightPixels,
+            displayMetrics.density
+        )
+        val screenHeight = displayMetrics.heightPixels
+        val tabHeight = overlayMetrics.getOrElse(1) { 0 }
+        val initial = SettingsStore.getTabPositionPercent(this, screenHeight, tabHeight)
+
+        val root = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding(24, 16, 24, 8)
+        }
+        val positionLabel = TextView(this).apply {
+            text = "Vị trí từ mép trên: $initial%"
+            setTextColor(resources.getColor(R.color.text_primary, theme))
+            textSize = 17f
+        }
+        val seek = android.widget.SeekBar(this).apply {
+            max = 100
+            progress = initial
+        }
+        seek.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(bar: android.widget.SeekBar?, progress: Int, fromUser: Boolean) {
+                positionLabel.text = "Vị trí từ mép trên: $progress%"
+            }
+            override fun onStartTrackingTouch(bar: android.widget.SeekBar?) = Unit
+            override fun onStopTrackingTouch(bar: android.widget.SeekBar?) = Unit
+        })
+        val hint = TextView(this).apply {
+            text = "0% = gần phía trên, 50% = giữa màn hình, 100% = gần phía dưới. Vị trí được lưu theo tỷ lệ nên không lệch khi đổi độ phân giải hoặc xoay màn hình."
+            setTextColor(resources.getColor(R.color.text_secondary, theme))
+            textSize = 12f
+            setPadding(0, 8, 0, 0)
+        }
+        root.addView(positionLabel)
+        root.addView(seek)
+        root.addView(hint)
+
+        val dialog = androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle("Vị trí thanh vuốt")
+            .setView(root)
+            .setPositiveButton("Lưu", null)
+            .setNegativeButton("Hủy", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val percent = RustBridge.nativeClampTabPositionPercent(seek.progress)
+                SettingsStore.setTabPositionPercent(this, percent)
+                Toast.makeText(this, "Đã lưu vị trí thanh vuốt: $percent%", Toast.LENGTH_SHORT).show()
+                dialog.dismiss()
+            }
+        }
+        dialog.show()
     }
 
     override fun onPause() {

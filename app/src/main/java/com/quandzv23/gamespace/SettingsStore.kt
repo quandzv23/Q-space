@@ -16,6 +16,7 @@ object SettingsStore {
     private const val INTRO_VIDEO_ENABLED = 4
     private const val SERVICE_ENABLED = 5
     private const val TAB_Y = 0
+    private const val TAB_POSITION_PERCENT = 2
     private const val INTRO_ROTATION = 1
     private const val INTRO_URI = 0
     private const val QUICK_APPS = 0
@@ -27,8 +28,32 @@ object SettingsStore {
     fun isWifiOptimizeEnabled(context: Context) = RustBridge.nativeGetBoolean(context, STORE, WIFI_OPT, false)
     fun setWifiOptimizeEnabled(context: Context, enabled: Boolean) { RustBridge.nativePutBoolean(context, STORE, WIFI_OPT, enabled) }
 
-    fun getTabYPosition(context: Context): Int = RustBridge.nativeGetInt(context, STORE, TAB_Y, 260)
-    fun setTabYPosition(context: Context, y: Int) { RustBridge.nativePutInt(context, STORE, TAB_Y, y) }
+    fun getTabPositionPercent(context: Context, screenHeight: Int, tabHeight: Int): Int {
+        val stored = RustBridge.nativeGetInt(context, STORE, TAB_POSITION_PERCENT, -1)
+        if (stored in 0..100) return RustBridge.nativeClampTabPositionPercent(stored)
+
+        // Migrate the previous absolute-pixel setting once, preserving the user's old placement.
+        val legacyY = RustBridge.nativeGetInt(context, STORE, TAB_Y, -1)
+        val migrated = if (legacyY >= 0) {
+            RustBridge.nativeTabPositionPercentFromY(legacyY, screenHeight, tabHeight)
+        } else {
+            50
+        }
+        setTabPositionPercent(context, migrated)
+        return migrated
+    }
+
+    fun setTabPositionPercent(context: Context, percent: Int) {
+        val normalized = RustBridge.nativeClampTabPositionPercent(percent)
+        RustBridge.nativePutInt(context, STORE, TAB_POSITION_PERCENT, normalized)
+    }
+
+    fun setTabPositionFromY(context: Context, y: Int, screenHeight: Int, tabHeight: Int) {
+        setTabPositionPercent(
+            context,
+            RustBridge.nativeTabPositionPercentFromY(y, screenHeight, tabHeight)
+        )
+    }
 
     fun getQuickApps(context: Context): Set<String> = RustBridge.nativeGetStringSet(context, STORE, QUICK_APPS).toSet()
     fun addQuickApp(context: Context, packageName: String) { RustBridge.nativeModifyStringSet(context, STORE, QUICK_APPS, packageName, true) }
@@ -49,6 +74,7 @@ object SettingsStore {
             uri to (row.getOrNull(1)?.toIntOrNull() ?: 0)
         }
 
-    fun isServiceEnabled(context: Context): Boolean = RustBridge.nativeGetBoolean(context, STORE, SERVICE_ENABLED, false)
+    // Automatic game recognition is enabled by default on fresh installs; an explicit user opt-out is kept.
+    fun isServiceEnabled(context: Context): Boolean = RustBridge.nativeGetBoolean(context, STORE, SERVICE_ENABLED, true)
     fun setServiceEnabled(context: Context, enabled: Boolean) { RustBridge.nativePutBoolean(context, STORE, SERVICE_ENABLED, enabled) }
 }

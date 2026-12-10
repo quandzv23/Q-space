@@ -158,7 +158,8 @@ class OverlayBubbleService : Service() {
         if (isPanelOpen || isPanelTransitioning) snapPanelClosed()
         tabParams?.let {
             it.x = portraitTabOffsetPx
-            it.y = RustBridge.nativeClampEdgeTabY(it.y, 0f, screenHeightPx, tabHeightPx)
+            val positionPercent = SettingsStore.getTabPositionPercent(this, screenHeightPx, tabHeightPx)
+            it.y = RustBridge.nativeTabYFromPercent(positionPercent, screenHeightPx, tabHeightPx)
             tabView?.let { tv -> updateOverlayLayoutSafely(tv, it) }
         }
     }
@@ -207,9 +208,8 @@ class OverlayBubbleService : Service() {
             // layout-direction changes move it to the opposite side unexpectedly.
             gravity = Gravity.TOP or Gravity.LEFT
             x = portraitTabOffsetPx
-            y = RustBridge.nativeClampEdgeTabY(
-                SettingsStore.getTabYPosition(this@OverlayBubbleService),
-                0f,
+            y = RustBridge.nativeTabYFromPercent(
+                SettingsStore.getTabPositionPercent(this@OverlayBubbleService, screenHeightPx, tabHeightPx),
                 screenHeightPx,
                 tabHeightPx
             )
@@ -243,7 +243,11 @@ class OverlayBubbleService : Service() {
                 cancelled || ambiguousDrag
             )) {
                 1 -> {
-                    tabParams?.let { SettingsStore.setTabYPosition(this@OverlayBubbleService, it.y) }
+                    tabParams?.let {
+                        SettingsStore.setTabPositionFromY(
+                            this@OverlayBubbleService, it.y, screenHeightPx, tabHeightPx
+                        )
+                    }
                     // ACTION_DOWN creates a hidden panel to prepare for a swipe.
                     if (!panelWasOpenAtTouchDown) snapPanelClosed()
                 }

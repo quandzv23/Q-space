@@ -32,6 +32,27 @@ pub fn clamp_tab_y(start_y: i32, delta_y: f32, screen_height: i32, tab_height: i
     ((start_y as f32 + delta_y).trunc() as i32).clamp(0, max_y)
 }
 
+/// Clamp a saved edge-tab position expressed as a percentage from top to bottom.
+pub fn clamp_tab_position_percent(percent: i32) -> i32 {
+    percent.clamp(0, 100)
+}
+
+/// Convert a 0..100 vertical position into an on-screen Y coordinate.
+pub fn tab_y_from_percent(percent: i32, screen_height: i32, tab_height: i32) -> i32 {
+    let max_y = (screen_height - tab_height).max(0) as i64;
+    ((max_y * clamp_tab_position_percent(percent) as i64 + 50) / 100) as i32
+}
+
+/// Convert an absolute Y coordinate into a persistent 0..100 position.
+pub fn tab_position_percent_from_y(y: i32, screen_height: i32, tab_height: i32) -> i32 {
+    let max_y = (screen_height - tab_height).max(0);
+    if max_y == 0 {
+        return 50;
+    }
+    let clamped_y = y.clamp(0, max_y) as i64;
+    ((clamped_y * 100 + (max_y as i64 / 2)) / max_y as i64) as i32
+}
+
 /// Compute the panel X offset between its hidden and fully-open positions.
 pub fn panel_drag_x(start_x: i32, delta_x: f32, panel_width: i32) -> i32 {
     let width = panel_width.max(0);
@@ -89,6 +110,19 @@ mod tests {
         assert_eq!(clamp_tab_y(100, -500.0, 800, 190), 0);
         assert_eq!(clamp_tab_y(700, 500.0, 800, 190), 610);
         assert_eq!(clamp_tab_y(200, 20.9, 800, 190), 220);
+    }
+
+    #[test]
+    fn tab_position_percent_round_trips_and_scales_with_screen_height() {
+        assert_eq!(tab_y_from_percent(0, 2400, 190), 0);
+        assert_eq!(tab_y_from_percent(50, 2400, 190), 1105);
+        assert_eq!(tab_y_from_percent(100, 2400, 190), 2210);
+        assert_eq!(tab_position_percent_from_y(1105, 2400, 190), 50);
+        assert_eq!(tab_position_percent_from_y(-20, 2400, 190), 0);
+        assert_eq!(tab_position_percent_from_y(9999, 2400, 190), 100);
+        assert_eq!(tab_position_percent_from_y(100, 100, 190), 50);
+        assert_eq!(clamp_tab_position_percent(-10), 0);
+        assert_eq!(clamp_tab_position_percent(140), 100);
     }
 
     #[test]

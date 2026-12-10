@@ -893,6 +893,37 @@ pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeClampEdgeTa
 }
 
 #[no_mangle]
+pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeClampTabPositionPercent(
+    _env: JNIEnv<'_>,
+    _this: JObject<'_>,
+    percent: jint,
+) -> jint {
+    gesture::clamp_tab_position_percent(percent)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeTabYFromPercent(
+    _env: JNIEnv<'_>,
+    _this: JObject<'_>,
+    percent: jint,
+    screen_height: jint,
+    tab_height: jint,
+) -> jint {
+    gesture::tab_y_from_percent(percent, screen_height, tab_height)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeTabPositionPercentFromY(
+    _env: JNIEnv<'_>,
+    _this: JObject<'_>,
+    y: jint,
+    screen_height: jint,
+    tab_height: jint,
+) -> jint {
+    gesture::tab_position_percent_from_y(y, screen_height, tab_height)
+}
+
+#[no_mangle]
 pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeEdgePanelDragX(
     _env: JNIEnv<'_>,
     _this: JObject<'_>,

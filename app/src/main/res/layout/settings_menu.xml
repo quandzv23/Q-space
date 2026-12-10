@@ -33,7 +33,7 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:text="Theo dõi nền"
+                android:text="Tự nhận diện game"
                 android:textColor="@color/text_secondary"
                 android:textSize="12sp" />
 
@@ -45,6 +45,20 @@
                 android:trackTint="@color/bg_card_alt" />
 
         </LinearLayout>
+
+        <TextView
+            android:id="@+id/btn_edge_tab_position"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:layout_marginBottom="14dp"
+            android:background="@drawable/panel_row_bg"
+            android:paddingHorizontal="12dp"
+            android:paddingVertical="11dp"
+            android:text="↕  Vị trí thanh vuốt"
+            android:textColor="@color/accent_amber"
+            android:textSize="12sp"
+            android:textStyle="bold" />
 
         <!-- Video mở app -->
         <LinearLayout

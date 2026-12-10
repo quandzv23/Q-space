@@ -14,8 +14,15 @@ pub fn evaluate_foreground(
     games: &[String],
     quick_apps: &[String],
 ) -> ForegroundDecision {
-    if active_package.is_empty() || active_package == own_package {
+    if active_package.is_empty() {
         return ForegroundDecision::Ignore;
+    }
+    if active_package == own_package {
+        return if current_game.is_some() {
+            ForegroundDecision::LeaveGame
+        } else {
+            ForegroundDecision::Ignore
+        };
     }
 
     let is_game = games.iter().any(|package| package == active_package);
@@ -239,9 +246,13 @@ mod tests {
     }
 
     #[test]
-    fn qspace_itself_does_not_end_game_session() {
+    fn returning_to_qspace_ends_the_active_game_session() {
         assert_eq!(
             evaluate_foreground("com.qspace", "com.qspace", Some("com.game.one"), &list(&["com.game.one"]), &[]),
+            ForegroundDecision::LeaveGame
+        );
+        assert_eq!(
+            evaluate_foreground("com.qspace", "com.qspace", None, &list(&["com.game.one"]), &[]),
             ForegroundDecision::Ignore
         );
     }

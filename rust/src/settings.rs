@@ -16,6 +16,7 @@ pub fn preference_key(store: i32, key: i32, kind: i32) -> Option<&'static str> {
         (0,2,0)=>Some("wifi_optimize_enabled"), (0,3,0)=>Some("intro_played"),
         (0,4,0)=>Some("intro_video_enabled"), (0,5,0)=>Some("service_enabled"),
         (0,0,1)=>Some("edge_tab_y_position"), (0,1,1)=>Some("intro_video_rotation"),
+        (0,2,1)=>Some("edge_tab_position_percent"),
         (0,0,2)=>Some("intro_video_uri"), (0,1,2)=>Some("intro_video_history"),
         (0,0,3)=>Some("quick_apps"), (1,0,3)=>Some("game_packages"),
         (2,0,2)=>Some("profile_defaults_snapshot"),
@@ -73,6 +74,7 @@ mod tests {
         assert_eq!(preference_key(3,0,3),Some("game_resolution_profiles"));
         assert_eq!(preference_key(2,0,2),Some("profile_defaults_snapshot"));
         assert_eq!(preference_key(0,0,0),Some("touch_lock_enabled"));
+        assert_eq!(preference_key(0,2,1),Some("edge_tab_position_percent"));
         assert_eq!(preference_key(0,0,3),Some("quick_apps"));
         assert_eq!(preference_key(1,0,3),Some("game_packages"));
     }

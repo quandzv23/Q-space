@@ -42,6 +42,9 @@ object RustBridge {
     external fun nativeComputeOverlayMetrics(screenWidth: Int, screenHeight: Int, density: Float): IntArray
     external fun nativeClassifyEdgeGesture(dx: Float, dy: Float, currentAxis: Int): Int
     external fun nativeClampEdgeTabY(startY: Int, deltaY: Float, screenHeight: Int, tabHeight: Int): Int
+    external fun nativeClampTabPositionPercent(percent: Int): Int
+    external fun nativeTabYFromPercent(percent: Int, screenHeight: Int, tabHeight: Int): Int
+    external fun nativeTabPositionPercentFromY(y: Int, screenHeight: Int, tabHeight: Int): Int
     external fun nativeEdgePanelDragX(startX: Int, deltaX: Float, panelWidth: Int): Int
     external fun nativeResolveEdgeGesture(axis: Int, startX: Int, deltaX: Float, panelWidth: Int, panelWasOpen: Boolean, cancelled: Boolean): Int
     external fun nativeSetSelectedGame(packageName: String?)

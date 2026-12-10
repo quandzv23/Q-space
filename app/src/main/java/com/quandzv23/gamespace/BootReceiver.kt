@@ -7,8 +7,8 @@ import android.os.Build
 
 /**
  * Tự khởi động GameWatcherService ngay khi máy vừa khởi động xong, KHÔNG cần mở app —
- * chỉ hoạt động nếu người dùng đã từng bật "Theo dõi nền" ít nhất 1 lần (SettingsStore
- * nhớ lựa chọn này, không phải cứ cài app là tự bật service nền không xin phép).
+ * bật theo mặc định sau lần mở Q-space đầu tiên; người dùng vẫn có thể tắt nhận diện tự động
+ * trong Cài đặt. Các quyền Usage Access và hiển thị trên ứng dụng khác vẫn phải được cấp.
  */
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
