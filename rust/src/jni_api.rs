@@ -188,7 +188,10 @@ fn write_pref_string<'local>(env:&mut JNIEnv<'local>, context:&JObject<'local>, 
     let Some(editor)=get_editor(env,&prefs) else{return false};
     if env.call_method(&editor,"putString","(Ljava/lang/String;Ljava/lang/String;)Landroid/content/SharedPreferences$Editor;",
         &[JValue::Object(key.as_ref()),JValue::Object(value.as_ref())]).is_err(){return false}
-    env.call_method(&editor,"apply","()V",&[]).is_ok()
+    env.call_method(&editor,"commit","()Z",&[])
+        .ok()
+        .and_then(|result| result.z().ok())
+        .unwrap_or(false)
 }
 
 /// Persist the kernel baseline synchronously. Unlike UI preferences, this value

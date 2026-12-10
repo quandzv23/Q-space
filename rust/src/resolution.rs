@@ -336,6 +336,9 @@ fn apply_compat_snapshot(package: &str, before: &[CompatState], target: &[Compat
     for index in 0..14 {
         if before[index] == target[index] { continue; }
         if let Err(error) = set_compat_state(package, ids[index], target[index], allow_no_kill) {
+            // A command can modify CompatConfig before returning a non-zero status.
+            // Include the failing change ID in rollback as well as earlier changes.
+            changed.push(index);
             let rollback = rollback_compat_changes(package, before, &changed, allow_no_kill);
             return Err(format!("{error} {}", rollback.join(" ")));
         }
