@@ -5,8 +5,22 @@ pub fn classify_axis(dx: f32, dy: f32, current_axis: i32) -> i32 {
     if current_axis == 1 || current_axis == 2 {
         return current_axis;
     }
-    if dx.abs() > 10.0 || dy.abs() > 10.0 {
-        if dy.abs() > dx.abs() { 1 } else { 2 }
+    if !dx.is_finite() || !dy.is_finite() {
+        return 0;
+    }
+
+    // Ignore tiny finger jitter, then wait for one direction to clearly dominate.
+    // This avoids locking a diagonal/noisy first movement into the wrong gesture axis.
+    const TOUCH_SLOP_PX: f32 = 18.0;
+    const AXIS_DOMINANCE: f32 = 1.2;
+    let abs_dx = dx.abs();
+    let abs_dy = dy.abs();
+    if abs_dx.max(abs_dy) <= TOUCH_SLOP_PX {
+        0
+    } else if abs_dy >= abs_dx * AXIS_DOMINANCE {
+        1
+    } else if abs_dx >= abs_dy * AXIS_DOMINANCE {
+        2
     } else {
         0
     }
@@ -61,10 +75,13 @@ mod tests {
     #[test]
     fn drag_axis_is_selected_once_when_threshold_is_crossed() {
         assert_eq!(classify_axis(0.0, 0.0, 0), 0);
-        assert_eq!(classify_axis(10.0, 0.0, 0), 0);
-        assert_eq!(classify_axis(11.0, 2.0, 0), 2);
-        assert_eq!(classify_axis(1.0, 12.0, 0), 1);
+        assert_eq!(classify_axis(18.0, 0.0, 0), 0);
+        assert_eq!(classify_axis(19.0, 0.0, 0), 2);
+        assert_eq!(classify_axis(24.0, 20.0, 0), 0);
+        assert_eq!(classify_axis(25.0, 20.0, 0), 2);
+        assert_eq!(classify_axis(20.0, 25.0, 0), 1);
         assert_eq!(classify_axis(100.0, 0.0, 1), 1);
+        assert_eq!(classify_axis(f32::NAN, 30.0, 0), 0);
     }
 
     #[test]

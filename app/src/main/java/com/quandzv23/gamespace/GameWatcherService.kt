@@ -251,7 +251,9 @@ class GameWatcherService : Service() {
             startService(intent)
             bubbleStarted = true
             lastOverlayEnsureAtMs = SystemClock.elapsedRealtime()
-        } catch (e: SecurityException) {
+        } catch (e: Exception) {
+            // A transient background-service restriction must not crash the watcher;
+            // the next reconciliation cycle retries while the selected game stays active.
             bubbleStarted = false
             lastOverlayEnsureAtMs = 0L
         }
