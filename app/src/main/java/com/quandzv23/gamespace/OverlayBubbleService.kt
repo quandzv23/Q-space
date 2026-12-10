@@ -224,19 +224,23 @@ class OverlayBubbleService : Service() {
         var verticalDrag = false
         var horizontalDrag = false
 
-        fun finishTouchGesture(dx: Float, cancelled: Boolean) {
+        fun finishTouchGesture(dx: Float, dy: Float, cancelled: Boolean) {
             val axis = when {
                 verticalDrag -> 1
                 horizontalDrag -> 2
                 else -> 0
             }
+            // A long diagonal movement that never clearly selected an axis is not a tap.
+            // Preserve the panel's previous state instead of accidentally toggling it.
+            val ambiguousDrag = axis == 0 &&
+                kotlin.math.hypot(dx.toDouble(), dy.toDouble()) > 18.0
             when (RustBridge.nativeResolveEdgeGesture(
                 axis,
                 startPanelX,
                 dx,
                 panelWidthPx,
                 panelWasOpenAtTouchDown,
-                cancelled
+                cancelled || ambiguousDrag
             )) {
                 1 -> {
                     tabParams?.let { SettingsStore.setTabYPosition(this@OverlayBubbleService, it.y) }
@@ -289,11 +293,19 @@ class OverlayBubbleService : Service() {
                     true
                 }
                 MotionEvent.ACTION_UP -> {
-                    finishTouchGesture(event.rawX - startTouchX, cancelled = false)
+                    finishTouchGesture(
+                        event.rawX - startTouchX,
+                        event.rawY - startTouchY,
+                        cancelled = false
+                    )
                     true
                 }
                 MotionEvent.ACTION_CANCEL -> {
-                    finishTouchGesture(event.rawX - startTouchX, cancelled = true)
+                    finishTouchGesture(
+                        event.rawX - startTouchX,
+                        event.rawY - startTouchY,
+                        cancelled = true
+                    )
                     true
                 }
                 else -> false
