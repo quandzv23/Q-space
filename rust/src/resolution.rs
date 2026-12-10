@@ -153,8 +153,21 @@ fn read_compat_snapshot_from_dump(dump: &str, package: &str) -> Result<Vec<Compa
     Ok(states)
 }
 
+fn filtered_compat_dump() -> Result<String, String> {
+    // Limit output to the 14 required changes. Full platform_compat dumps can be
+    // large on OEM builds and needlessly consume the bounded root-command channel.
+    let ids = compat_change_ids()
+        .iter()
+        .map(u64::to_string)
+        .collect::<Vec<_>>()
+        .join("|");
+    run(&format!(
+        "dumpsys platform_compat | grep -E 'ChangeId\\(({ids});'"
+    ))
+}
+
 fn read_compat_snapshot(package: &str) -> Result<Vec<CompatState>, String> {
-    read_compat_snapshot_from_dump(&run("dumpsys platform_compat")?, package)
+    read_compat_snapshot_from_dump(&filtered_compat_dump()?, package)
 }
 
 fn encode_compat_snapshot(states: &[CompatState]) -> String {
@@ -177,7 +190,7 @@ fn compat_backend_available() -> bool {
     if !help.contains("compat") || !help.contains("enable") || !help.contains("reset") {
         return false;
     }
-    match run("dumpsys platform_compat") {
+    match filtered_compat_dump() {
         Ok(dump) => read_compat_snapshot_from_dump(&dump, "org.qspace.capabilityprobe").is_ok(),
         Err(_) => false,
     }

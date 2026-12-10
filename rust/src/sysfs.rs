@@ -1,4 +1,4 @@
-use std::{process::{Command, Stdio}, thread, time::{Duration, Instant}};
+use std::{io::Read, process::{Command, Stdio}, thread, time::{Duration, Instant}};
 
 pub const CPU0_GOV_PATH: &str = "/sys/devices/system/cpu/cpufreq/policy0/scaling_governor";
 pub const CPU0_MAX_FREQ_PATH: &str = "/sys/devices/system/cpu/cpufreq/policy0/scaling_max_freq";
@@ -12,19 +12,45 @@ pub const GPU_BUSY_PATH: &str = "/sys/kernel/gpu/gpu_busy";
 /// Callers must validate user-controlled data before building a command.
 pub fn run_root(command: &str) -> Option<String> {
     // Bound root execution so a blocked shell cannot hang watcher or overlay callbacks.
-    let mut child = Command::new("su").arg("-c").arg(command)
-        .stdout(Stdio::piped()).stderr(Stdio::null()).spawn().ok()?;
+    let mut child = Command::new("su")
+        .arg("-c")
+        .arg(command)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .ok()?;
+
+    // Drain stdout concurrently while the shell is running. Waiting first and
+    // reading afterwards can deadlock when a command (for example dumpsys) fills
+    // the OS pipe buffer before it exits.
+    let mut stdout = child.stdout.take()?;
+    let reader = thread::spawn(move || {
+        let mut bytes = Vec::new();
+        stdout.read_to_end(&mut bytes).ok()?;
+        Some(bytes)
+    });
+
     let started = Instant::now();
     let status = loop {
         match child.try_wait() {
             Ok(Some(status)) => break status,
-            Ok(None) if started.elapsed() < Duration::from_secs(5) => thread::sleep(Duration::from_millis(20)),
-            _ => { let _ = child.kill(); let _ = child.wait(); return None; }
+            Ok(None) if started.elapsed() < Duration::from_secs(8) => {
+                thread::sleep(Duration::from_millis(20));
+            }
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                let _ = reader.join();
+                return None;
+            }
         }
     };
-    let output = child.wait_with_output().ok()?;
-    if !status.success() { return None; }
-    Some(String::from_utf8_lossy(&output.stdout).trim().to_owned())
+
+    let output = reader.join().ok()??;
+    if !status.success() {
+        return None;
+    }
+    Some(String::from_utf8_lossy(&output).trim().to_owned())
 }
 
 pub fn root_available() -> bool {
