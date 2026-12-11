@@ -41,6 +41,8 @@ class GameWatcherService : Service() {
     private var lastOverlayEnsureAtMs = 0L
     private var initialForegroundRecoveryPending = true
     private var lastForegroundRecoveryAtMs = 0L
+    private var overlayStopReconciled = false
+    private var usageAccessUnavailable = false
     private var callListenerRegistered = false
 
     @Suppress("DEPRECATION")
@@ -159,21 +161,44 @@ class GameWatcherService : Service() {
         val events = try {
             usm.queryEvents(begin, end)
         } catch (e: SecurityException) {
-            // Usage access may be revoked while the service is alive; skip this poll safely.
+            handleUsageAccessLost()
             return
         }
+        usageAccessUnavailable = false
         val foregroundPackages = ArrayList<String>()
         val foregroundTimestamps = ArrayList<Long>()
-        val event = android.app.usage.UsageEvents.Event()
-        while (events.hasNextEvent()) {
-            events.getNextEvent(event)
-            if (event.eventType == android.app.usage.UsageEvents.Event.MOVE_TO_FOREGROUND) {
-                val eventPackage = event.packageName
-                if (!eventPackage.isNullOrEmpty()) {
-                    foregroundPackages.add(eventPackage)
-                    foregroundTimestamps.add(event.timeStamp)
+
+        fun appendForegroundEvents(source: android.app.usage.UsageEvents) {
+            val event = android.app.usage.UsageEvents.Event()
+            while (source.hasNextEvent()) {
+                source.getNextEvent(event)
+                if (event.eventType == android.app.usage.UsageEvents.Event.MOVE_TO_FOREGROUND) {
+                    val eventPackage = event.packageName
+                    if (!eventPackage.isNullOrEmpty()) {
+                        foregroundPackages.add(eventPackage)
+                        foregroundTimestamps.add(event.timeStamp)
+                    }
                 }
             }
+        }
+        appendForegroundEvents(events)
+
+        // If the 10-second window contains no transitions while a game is still marked
+        // active, periodically rebuild the last foreground package from longer history.
+        // This recovers a missed HOME/launcher transition instead of leaving the overlay
+        // attached indefinitely after the selected app has already been exited.
+        if (foregroundPackages.isEmpty() &&
+            currentGamePackage != null &&
+            elapsedNow - lastForegroundRecoveryAtMs >= 30_000L
+        ) {
+            lastForegroundRecoveryAtMs = elapsedNow
+            val recoveryEvents = try {
+                usm.queryEvents(end - 24L * 60L * 60L * 1000L, end)
+            } catch (e: SecurityException) {
+                handleUsageAccessLost()
+                return
+            }
+            appendForegroundEvents(recoveryEvents)
         }
         if (foregroundPackages.isNotEmpty()) initialForegroundRecoveryPending = false
         val lastPackage = RustBridge.nativeLatestForegroundPackage(
@@ -217,11 +242,21 @@ class GameWatcherService : Service() {
     private fun syncOverlayService(foregroundDecision: Int) {
         val hasActiveGame = currentGamePackage != null
         val overlayPermission = hasOverlayPermission()
-        val now = SystemClock.elapsedRealtime()
 
-        // bubbleStarted only records that startService() once succeeded; it cannot tell
-        // whether Android later detached/killed OverlayBubbleService. Treat the service as
-        // recently alive only for a short lease, then ask Rust's policy to reconcile it again.
+        // Reconcile once even when bubbleStarted was reset by a watcher process restart.
+        // This removes an overlay left behind by an older service instance.
+        if (!hasActiveGame || !overlayPermission) {
+            if (!overlayStopReconciled || bubbleStarted || foregroundDecision == 2) {
+                hideBubble()
+            }
+            overlayStopReconciled = true
+            return
+        }
+        overlayStopReconciled = false
+
+        val now = SystemClock.elapsedRealtime()
+        // The watcher periodically renews the overlay service lease. If Android kills it,
+        // the existing 5-second reconciliation starts it again.
         val overlayRecentlyEnsured = bubbleStarted &&
             now - lastOverlayEnsureAtMs < OVERLAY_RECONCILE_INTERVAL_MS
         when (RustBridge.nativeDecideOverlayServiceAction(
@@ -233,10 +268,19 @@ class GameWatcherService : Service() {
             1 -> showBubble()
             2 -> hideBubble()
         }
+    }
 
-        // Permission can be revoked while the watcher is running. Stop stale bookkeeping;
-        // when permission is granted again, the next poll will start the overlay again.
-        if (!overlayPermission && bubbleStarted) hideBubble()
+    private fun handleUsageAccessLost() {
+        if (usageAccessUnavailable) return
+        usageAccessUnavailable = true
+        initialForegroundRecoveryPending = true
+        lastForegroundRecoveryAtMs = 0L
+        RustBridge.nativeResetForegroundState()
+        profileExecutor.execute {
+            if (profileSnapshotReady) PerfProfileManager.restoreDefault()
+        }
+        hideBubble()
+        overlayStopReconciled = true
     }
 
     private fun showBubble() {

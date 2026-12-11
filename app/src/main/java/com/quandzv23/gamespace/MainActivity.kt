@@ -264,6 +264,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showEdgeTabPositionDialog() {
+        fun dp(value: Int): Int =
+            (value * resources.displayMetrics.density + 0.5f).toInt()
+
         val displayMetrics = android.util.DisplayMetrics()
         @Suppress("DEPRECATION")
         windowManager.defaultDisplay.getRealMetrics(displayMetrics)
@@ -272,55 +275,203 @@ class MainActivity : AppCompatActivity() {
             displayMetrics.heightPixels,
             displayMetrics.density
         )
-        val screenHeight = displayMetrics.heightPixels
-        val tabHeight = overlayMetrics.getOrElse(1) { 0 }
-        val initial = SettingsStore.getTabPositionPercent(this, screenHeight, tabHeight)
+        val initial = SettingsStore.getTabPositionPercent(
+            this,
+            displayMetrics.heightPixels,
+            overlayMetrics.getOrElse(1) { 0 }
+        )
+        val selectedPercent = intArrayOf(initial)
 
         val root = android.widget.LinearLayout(this).apply {
             orientation = android.widget.LinearLayout.VERTICAL
-            setPadding(24, 16, 24, 8)
+            setPadding(dp(18), dp(10), dp(18), dp(8))
+        }
+        val instruction = TextView(this).apply {
+            text = "Kéo thanh màu vàng trên màn hình xem trước đến vị trí bạn muốn."
+            setTextColor(resources.getColor(R.color.text_primary, theme))
+            textSize = 14f
         }
         val positionLabel = TextView(this).apply {
-            text = "Vị trí từ mép trên: $initial%"
-            setTextColor(resources.getColor(R.color.text_primary, theme))
-            textSize = 17f
-        }
-        val seek = android.widget.SeekBar(this).apply {
-            max = 100
-            progress = initial
-        }
-        seek.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(bar: android.widget.SeekBar?, progress: Int, fromUser: Boolean) {
-                positionLabel.text = "Vị trí từ mép trên: $progress%"
-            }
-            override fun onStartTrackingTouch(bar: android.widget.SeekBar?) = Unit
-            override fun onStopTrackingTouch(bar: android.widget.SeekBar?) = Unit
-        })
-        val hint = TextView(this).apply {
-            text = "0% = gần phía trên, 50% = giữa màn hình, 100% = gần phía dưới. Vị trí được lưu theo tỷ lệ nên không lệch khi đổi độ phân giải hoặc xoay màn hình."
-            setTextColor(resources.getColor(R.color.text_secondary, theme))
+            text = "Vị trí đã lưu"
+            setTextColor(resources.getColor(R.color.accent_amber, theme))
             textSize = 12f
-            setPadding(0, 8, 0, 0)
+            setPadding(0, dp(6), 0, dp(2))
         }
+
+        val previewArea = android.widget.FrameLayout(this).apply {
+            layoutParams = android.widget.LinearLayout.LayoutParams(
+                android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
+                dp(264)
+            )
+            clipChildren = false
+            clipToPadding = false
+        }
+        val previewScreen = android.widget.FrameLayout(this).apply {
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(android.graphics.Color.parseColor("#101526"))
+                cornerRadius = dp(18).toFloat()
+                setStroke(dp(2), resources.getColor(R.color.accent_amber, theme))
+            }
+            clipToOutline = true
+        }
+        previewArea.addView(
+            previewScreen,
+            android.widget.FrameLayout.LayoutParams(dp(136), dp(244), android.view.Gravity.CENTER)
+        )
+
+        val screenHeader = TextView(this).apply {
+            text = "GAME  •  PREVIEW"
+            gravity = android.view.Gravity.CENTER
+            textSize = 9f
+            setTextColor(android.graphics.Color.parseColor("#AEB8CC"))
+            setBackgroundColor(android.graphics.Color.parseColor("#1B2438"))
+        }
+        previewScreen.addView(
+            screenHeader,
+            android.widget.FrameLayout.LayoutParams(
+                android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+                dp(30),
+                android.view.Gravity.TOP
+            )
+        )
+        val screenContent = TextView(this).apply {
+            text = "MÀN HÌNH GAME"
+            gravity = android.view.Gravity.CENTER
+            textSize = 12f
+            setTextColor(android.graphics.Color.parseColor("#46516A"))
+        }
+        previewScreen.addView(
+            screenContent,
+            android.widget.FrameLayout.LayoutParams(
+                android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+                android.widget.FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        )
+        val navIndicator = View(this).apply {
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(android.graphics.Color.parseColor("#8D96A8"))
+                cornerRadius = dp(3).toFloat()
+            }
+        }
+        previewScreen.addView(
+            navIndicator,
+            android.widget.FrameLayout.LayoutParams(dp(34), dp(3), android.view.Gravity.BOTTOM or android.view.Gravity.CENTER_HORIZONTAL).apply {
+                bottomMargin = dp(7)
+            }
+        )
+
+        val tabPreview = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            gravity = android.view.Gravity.CENTER
+            setPadding(dp(2), dp(5), dp(2), dp(5))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(android.graphics.Color.parseColor("#E6161B2E"))
+                cornerRadii = floatArrayOf(0f, 0f, dp(9).toFloat(), dp(9).toFloat(), dp(9).toFloat(), dp(9).toFloat(), 0f, 0f)
+                setStroke(dp(1), resources.getColor(R.color.accent_amber, theme))
+            }
+        }
+        repeat(3) { index ->
+            val dot = View(this).apply {
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    shape = android.graphics.drawable.GradientDrawable.OVAL
+                    setColor(resources.getColor(R.color.accent_amber, theme))
+                }
+            }
+            tabPreview.addView(
+                dot,
+                android.widget.LinearLayout.LayoutParams(dp(4), dp(4)).apply {
+                    if (index < 2) bottomMargin = dp(7)
+                }
+            )
+        }
+
+        val tabParams = android.widget.FrameLayout.LayoutParams(
+            dp(20),
+            dp(56),
+            android.view.Gravity.TOP or android.view.Gravity.LEFT
+        )
+        previewScreen.addView(tabPreview, tabParams)
+
+        var dragStartY = 0f
+        var dragStartTop = 0
+        fun updatePositionFromPreview() {
+            val maxTop = (previewScreen.height - tabPreview.height).coerceAtLeast(0)
+            selectedPercent[0] = if (maxTop == 0) {
+                50
+            } else {
+                RustBridge.nativeClampTabPositionPercent(
+                    (tabParams.topMargin * 100f / maxTop + 0.5f).toInt()
+                )
+            }
+            positionLabel.text = when (selectedPercent[0]) {
+                in 0..16 -> "Vị trí: gần cạnh trên"
+                in 17..38 -> "Vị trí: phía trên"
+                in 39..61 -> "Vị trí: giữa màn hình"
+                in 62..83 -> "Vị trí: phía dưới"
+                else -> "Vị trí: gần cạnh dưới"
+            }
+        }
+
+        tabPreview.setOnTouchListener { _, event ->
+            when (event.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN -> {
+                    dragStartY = event.rawY
+                    dragStartTop = tabParams.topMargin
+                    true
+                }
+                android.view.MotionEvent.ACTION_MOVE -> {
+                    val maxTop = (previewScreen.height - tabPreview.height).coerceAtLeast(0)
+                    tabParams.topMargin = (dragStartTop + event.rawY - dragStartY)
+                        .toInt()
+                        .coerceIn(0, maxTop)
+                    previewScreen.updateViewLayout(tabPreview, tabParams)
+                    updatePositionFromPreview()
+                    true
+                }
+                android.view.MotionEvent.ACTION_UP,
+                android.view.MotionEvent.ACTION_CANCEL -> {
+                    updatePositionFromPreview()
+                    true
+                }
+                else -> true
+            }
+        }
+
+        val hint = TextView(this).apply {
+            text = "Bản xem trước màn hình dọc. Vị trí được lưu theo chiều cao nên vẫn đúng khi xoay ngang. Trong game, bạn cũng có thể giữ thanh vuốt thật rồi kéo lên hoặc xuống."
+            setTextColor(resources.getColor(R.color.text_secondary, theme))
+            textSize = 11f
+            setPadding(0, dp(6), 0, 0)
+        }
+        root.addView(instruction)
         root.addView(positionLabel)
-        root.addView(seek)
+        root.addView(previewArea)
         root.addView(hint)
 
         val dialog = androidx.appcompat.app.AlertDialog.Builder(this)
-            .setTitle("Vị trí thanh vuốt")
+            .setTitle("Di chuyển thanh vuốt")
             .setView(root)
-            .setPositiveButton("Lưu", null)
+            .setPositiveButton("Lưu vị trí", null)
             .setNegativeButton("Hủy", null)
             .create()
         dialog.setOnShowListener {
+            dialog.window?.setLayout(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+            )
             dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                val percent = RustBridge.nativeClampTabPositionPercent(seek.progress)
-                SettingsStore.setTabPositionPercent(this, percent)
-                Toast.makeText(this, "Đã lưu vị trí thanh vuốt: $percent%", Toast.LENGTH_SHORT).show()
+                SettingsStore.setTabPositionPercent(this, selectedPercent[0])
+                Toast.makeText(this, "Đã lưu vị trí thanh vuốt", Toast.LENGTH_SHORT).show()
                 dialog.dismiss()
             }
         }
         dialog.show()
+        previewScreen.post {
+            val maxTop = (previewScreen.height - tabPreview.height).coerceAtLeast(0)
+            tabParams.topMargin = (maxTop * initial / 100f + 0.5f).toInt()
+            previewScreen.updateViewLayout(tabPreview, tabParams)
+            updatePositionFromPreview()
+        }
     }
 
     override fun onPause() {

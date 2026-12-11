@@ -13,6 +13,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
+import android.os.SystemClock
 import android.util.DisplayMetrics
 import android.view.Gravity
 import android.view.LayoutInflater
@@ -92,6 +93,23 @@ class OverlayBubbleService : Service() {
         setOverlayState(action, if (enabled) 1 else 0)
     }
     private var targetPackage: String? = null
+    private var overlayInitialized = false
+    private val watcherHeartbeatHandler = Handler(Looper.getMainLooper())
+    private var lastWatcherHeartbeatAtMs = 0L
+    private val watcherLeaseRunnable = Runnable {
+        val elapsed = SystemClock.elapsedRealtime() - lastWatcherHeartbeatAtMs
+        if (lastWatcherHeartbeatAtMs == 0L || elapsed >= WATCHER_HEARTBEAT_TIMEOUT_MS) {
+            stopSelf()
+        } else {
+            watcherHeartbeatHandler.postDelayed(this, WATCHER_HEARTBEAT_TIMEOUT_MS - elapsed)
+        }
+    }
+
+    private fun renewWatcherLease() {
+        lastWatcherHeartbeatAtMs = SystemClock.elapsedRealtime()
+        watcherHeartbeatHandler.removeCallbacks(watcherLeaseRunnable)
+        watcherHeartbeatHandler.postDelayed(watcherLeaseRunnable, WATCHER_HEARTBEAT_TIMEOUT_MS)
+    }
 
     private var panelStatsHandler: Handler? = null
     private var panelStatsRunning = false
@@ -111,12 +129,6 @@ class OverlayBubbleService : Service() {
         setOverlayFlag(OverlayUiAction.SET_CALL_BLOCK, SettingsStore.isCallBlockEnabled(this))
         setOverlayFlag(OverlayUiAction.SET_WIFI_OPTIMIZATION, SettingsStore.isWifiOptimizeEnabled(this))
         windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
-        refreshScreenMetrics()
-        addEdgeTab()
-
-        // Restore persisted runtime toggles whenever Android recreates this service.
-        if (SettingsStore.isTouchLockEnabled(this)) showTouchLock()
-        if (SettingsStore.isWifiOptimizeEnabled(this)) enableWifiOptimization()
     }
 
     @Suppress("DEPRECATION")
@@ -142,15 +154,28 @@ class OverlayBubbleService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val newPackage = intent?.getStringExtra("target_package")
-        val targetChanged = newPackage != null && newPackage != targetPackage
-        if (targetChanged) targetPackage = newPackage
+        if (newPackage.isNullOrBlank() || !android.provider.Settings.canDrawOverlays(this)) {
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
 
-        // Watcher periodically reconciles this service. Refreshing metrics here also recovers
-        // from display rotation while the overlay service itself remains alive.
+        val targetChanged = newPackage != targetPackage
+        targetPackage = newPackage
+        renewWatcherLease()
+
+        // This service must only exist while the watcher confirms a selected game is active.
+        // Do not attach windows from onCreate: Android must not resurrect a stale edge tab
+        // from a sticky service with a null restart intent.
         val geometryChanged = refreshScreenMetrics()
+        if (!overlayInitialized) {
+            addEdgeTab()
+            overlayInitialized = true
+            if (SettingsStore.isTouchLockEnabled(this)) showTouchLock()
+            if (SettingsStore.isWifiOptimizeEnabled(this)) enableWifiOptimization()
+        }
         if (geometryChanged || targetChanged) resetTabToEdge()
         ensureTabAttached()
-        return START_STICKY
+        return START_NOT_STICKY
     }
 
     /** Đưa thanh vuốt về đúng mép trái màn hình theo kích thước vừa đo lại, đóng panel nếu đang mở. */
@@ -906,6 +931,9 @@ class OverlayBubbleService : Service() {
     }
 
     override fun onDestroy() {
+        watcherHeartbeatHandler.removeCallbacks(watcherLeaseRunnable)
+        lastWatcherHeartbeatAtMs = 0L
+        overlayInitialized = false
         stopPanelStatsPolling()
         val activeAnimator = panelAnimator
         panelAnimator = null
@@ -921,4 +949,9 @@ class OverlayBubbleService : Service() {
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
+    companion object {
+        // Watcher refreshes the active overlay every 5 seconds; 20 seconds allows
+        // ordinary scheduling delays while ensuring an orphan cannot stay on screen.
+        private const val WATCHER_HEARTBEAT_TIMEOUT_MS = 20_000L
+    }
 }
