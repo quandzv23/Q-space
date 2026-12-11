@@ -38,6 +38,8 @@ class MainActivity : AppCompatActivity() {
     private val selectedGame: String?
         get() = RustBridge.nativeGetSelectedGame()
     private var introPlayer: ExoPlayer? = null
+    private val introHandler = Handler(Looper.getMainLooper())
+    private var introRevealRunnable: Runnable? = null
     // View của dialog "Cài đặt" đang mở (null nếu đang đóng) — các hàm xử lý video/root/
     // đa nhiệm cần tìm view CON BÊN TRONG dialog này thay vì tìm trên Activity gốc, vì
     // những view đó (nút đổi video, trạng thái root...) giờ chỉ tồn tại trong dialog.
@@ -553,13 +555,15 @@ class MainActivity : AppCompatActivity() {
             // monitoring is disabled (in that case no Service receives onTaskRemoved).
             SettingsStore.setIntroPlayed(this, false)
         }
-        if (introPlayer != null) {
+        introRevealRunnable?.let(introHandler::removeCallbacks)
+        introRevealRunnable = null
+        introPlayer?.let { player ->
             findViewById<PlayerView>(R.id.open_intro_video)?.let { playerView ->
                 playerView.player = null
                 playerView.visibility = android.view.View.GONE
             }
-            introPlayer?.release()
             introPlayer = null
+            player.release()
             restoreSystemBars()
         }
         super.onDestroy()
@@ -867,15 +871,23 @@ class MainActivity : AppCompatActivity() {
             thread {
                 val bitmap = try {
                     val retriever = android.media.MediaMetadataRetriever()
-                    retriever.setDataSource(this, Uri.parse(uri))
-                    val frame = retriever.frameAtTime
-                    retriever.release()
-                    frame
+                    try {
+                        retriever.setDataSource(this, Uri.parse(uri))
+                        retriever.frameAtTime
+                    } finally {
+                        retriever.release()
+                    }
                 } catch (e: Exception) {
                     null
                 }
                 if (bitmap != null) {
-                    runOnUiThread { image.setImageBitmap(bitmap) }
+                    runOnUiThread {
+                        if (!isFinishing && !isDestroyed && image.isAttachedToWindow) {
+                            image.setImageBitmap(bitmap)
+                        } else {
+                            bitmap.recycle()
+                        }
+                    }
                 }
             }
         }
@@ -934,10 +946,13 @@ class MainActivity : AppCompatActivity() {
         masterSet.playTogether(allAnims)
         masterSet.start()
 
-        // Sau khi hiệu ứng chạy xong, khép tròn (iris) lộ giao diện thật ra
-        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
-            revealRealUi(overlay)
-        }, 850)
+        // Cancel the delayed reveal when Activity is destroyed before the intro ends.
+        introRevealRunnable?.let(introHandler::removeCallbacks)
+        introRevealRunnable = Runnable {
+            introRevealRunnable = null
+            if (!isFinishing && !isDestroyed) revealRealUi(overlay)
+        }
+        introHandler.postDelayed(introRevealRunnable!!, 850)
     }
 
     /**
@@ -956,20 +971,12 @@ class MainActivity : AppCompatActivity() {
         val playerView = findViewById<PlayerView>(R.id.open_intro_video)
         playerView.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
 
-        // Ẩn hẳn thanh trạng thái lúc phát video mở app -> video được dùng TOÀN BỘ diện
-        // tích màn hình thật, không bị status bar ăn mất 1 dải phía trên (nguyên nhân
-        // gây lệch tỉ lệ / dư viền dù video đã đúng tỉ lệ máy).
         hideSystemBarsForVideo()
 
-        // Góc xoay thủ công (nút "Xoay video") — dùng cho video có nội dung nghiêng
-        // sẵn trong file, không có cờ rotation để tự phát hiện được (như video F1 kiểu meme).
         val manualRotation = SettingsStore.getIntroVideoRotation(this)
         val dm = resources.displayMetrics
         playerView.rotation = manualRotation.toFloat()
         playerView.layoutParams = if (manualRotation == 90 || manualRotation == 270) {
-            // Xoay ngang <-> dọc: view trước khi xoay phải có kích thước ĐẢO chiều
-            // (rộng = chiều cao màn hình, cao = chiều rộng màn hình), để sau khi xoay
-            // 90/270 độ quanh tâm thì vừa khít đúng màn hình thật, không méo/hụt.
             android.widget.FrameLayout.LayoutParams(dm.heightPixels, dm.widthPixels).apply {
                 gravity = android.view.Gravity.CENTER
             }
@@ -980,8 +987,10 @@ class MainActivity : AppCompatActivity() {
             )
         }
 
+        var createdPlayer: ExoPlayer? = null
         return try {
             val player = ExoPlayer.Builder(this).build()
+            createdPlayer = player
             introPlayer = player
             playerView.player = player
             playerView.visibility = android.view.View.VISIBLE
@@ -1003,8 +1012,13 @@ class MainActivity : AppCompatActivity() {
             player.prepare()
             true
         } catch (e: Exception) {
-            restoreSystemBars()
+            createdPlayer?.let { player ->
+                if (introPlayer === player) introPlayer = null
+                playerView.player = null
+                player.release()
+            }
             playerView.visibility = android.view.View.GONE
+            restoreSystemBars()
             false
         }
     }
@@ -1026,9 +1040,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun finishIntroVideo(overlay: android.view.View, playerView: PlayerView, player: ExoPlayer) {
+        if (introPlayer !== player || isFinishing || isDestroyed) return
+        introPlayer = null
+        playerView.player = null
         playerView.visibility = android.view.View.GONE
         player.release()
-        if (introPlayer === player) introPlayer = null
         restoreSystemBars()
         revealRealUi(overlay)
     }

@@ -882,7 +882,11 @@ class OverlayBubbleService : Service() {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
             putExtra("open_add_quick_app", true)
         }
-        startActivity(intent)
+        try {
+            startActivity(intent)
+        } catch (_: Exception) {
+            Toast.makeText(this, "Không thể mở bộ chọn ứng dụng lúc này", Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun launchQuickApp(pkg: String) {
@@ -899,9 +903,13 @@ class OverlayBubbleService : Service() {
             options.launchBounds = bounds
             launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             startActivity(launchIntent, options.toBundle())
-        } catch (e: Exception) {
-            launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            startActivity(launchIntent)
+        } catch (_: Exception) {
+            try {
+                launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                startActivity(launchIntent)
+            } catch (_: Exception) {
+                Toast.makeText(this, "Không thể mở ứng dụng này ở chế độ đa nhiệm", Toast.LENGTH_SHORT).show()
+            }
         }
     }
 
