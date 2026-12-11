@@ -77,6 +77,12 @@ class GameWatcherService : Service() {
             // Root/sysfs initialization must not prevent the Android watcher from starting.
             // Profile operations remain queued behind this retry loop until a valid baseline exists.
             while (!stopping && !profileSnapshotReady) {
+                if (!PerfProfileManager.hasRootAccess()) {
+                    // Do not repeatedly issue several privileged sysfs reads on unrooted
+                    // devices. Recheck at a low frequency in case the user grants root later.
+                    if (!stopping) Thread.sleep(10_000)
+                    continue
+                }
                 synchronized(profileInitLock) {
                     if (!stopping && !profileSnapshotReady) {
                         val captured =
@@ -88,7 +94,8 @@ class GameWatcherService : Service() {
                     }
                 }
                 if (!stopping && !profileSnapshotReady) {
-                    Thread.sleep(1500)
+                    // Kernel nodes may be unavailable on this ROM; avoid a tight retry loop.
+                    Thread.sleep(5_000)
                 }
             }
         }
@@ -312,14 +319,16 @@ class GameWatcherService : Service() {
 
     @Suppress("DEPRECATION")
     private fun registerCallListener() {
-        if (callListenerRegistered) return
-        if (androidx.core.content.ContextCompat.checkSelfPermission(
+        val hasPhoneStatePermission =
+            androidx.core.content.ContextCompat.checkSelfPermission(
                 this,
                 android.Manifest.permission.READ_PHONE_STATE
-            ) != android.content.pm.PackageManager.PERMISSION_GRANTED
-        ) {
+            ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        if (!hasPhoneStatePermission) {
+            if (callListenerRegistered) unregisterCallListener()
             return
         }
+        if (callListenerRegistered) return
         try {
             val tm = getSystemService(Context.TELEPHONY_SERVICE) as TelephonyManager
             tm.listen(phoneStateListener, PhoneStateListener.LISTEN_CALL_STATE)
