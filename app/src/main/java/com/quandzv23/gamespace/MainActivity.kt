@@ -270,6 +270,7 @@ class MainActivity : AppCompatActivity() {
         val displayMetrics = android.util.DisplayMetrics()
         @Suppress("DEPRECATION")
         windowManager.defaultDisplay.getRealMetrics(displayMetrics)
+        val isLandscape = displayMetrics.widthPixels > displayMetrics.heightPixels
         val overlayMetrics = RustBridge.nativeComputeOverlayMetrics(
             displayMetrics.widthPixels,
             displayMetrics.heightPixels,
@@ -282,12 +283,26 @@ class MainActivity : AppCompatActivity() {
         )
         val selectedPercent = intArrayOf(initial)
 
+        // The preview is scaled down in landscape so the dialog stays inside the
+        // shorter height of the phone while retaining the real screen proportions.
+        val previewScreenHeightDp = if (isLandscape) 186 else 244
+        val previewScreenWidthDp =
+            (previewScreenHeightDp * 136f / 244f + 0.5f).toInt()
+        val previewTabHeightDp =
+            (previewScreenHeightDp * 56f / 244f + 0.5f).toInt()
+        val previewTabWidthDp =
+            (previewScreenWidthDp * 20f / 136f + 0.5f).toInt()
+
         val root = android.widget.LinearLayout(this).apply {
-            orientation = android.widget.LinearLayout.VERTICAL
-            setPadding(dp(18), dp(10), dp(18), dp(8))
+            orientation = if (isLandscape) {
+                android.widget.LinearLayout.HORIZONTAL
+            } else {
+                android.widget.LinearLayout.VERTICAL
+            }
+            setPadding(dp(12), dp(8), dp(12), dp(8))
         }
         val instruction = TextView(this).apply {
-            text = "Kéo thanh màu vàng trên màn hình xem trước đến vị trí bạn muốn."
+            text = "Kéo thanh màu vàng đến vị trí bạn muốn."
             setTextColor(resources.getColor(R.color.text_primary, theme))
             textSize = 14f
         }
@@ -297,12 +312,21 @@ class MainActivity : AppCompatActivity() {
             textSize = 12f
             setPadding(0, dp(6), 0, dp(2))
         }
+        val hint = TextView(this).apply {
+            text = "Bản xem trước màn hình dọc. Vị trí tự co giãn theo chiều cao khi xoay ngang. Trong game, bạn cũng có thể kéo thanh thật lên hoặc xuống."
+            setTextColor(resources.getColor(R.color.text_secondary, theme))
+            textSize = 11f
+            setPadding(0, dp(8), 0, 0)
+        }
+        val infoColumn = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            addView(instruction)
+            addView(positionLabel)
+            addView(hint)
+        }
 
         val previewArea = android.widget.FrameLayout(this).apply {
-            layoutParams = android.widget.LinearLayout.LayoutParams(
-                android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
-                dp(264)
-            )
             clipChildren = false
             clipToPadding = false
         }
@@ -316,7 +340,11 @@ class MainActivity : AppCompatActivity() {
         }
         previewArea.addView(
             previewScreen,
-            android.widget.FrameLayout.LayoutParams(dp(136), dp(244), android.view.Gravity.CENTER)
+            android.widget.FrameLayout.LayoutParams(
+                dp(previewScreenWidthDp),
+                dp(previewScreenHeightDp),
+                android.view.Gravity.CENTER
+            )
         )
 
         val screenHeader = TextView(this).apply {
@@ -355,7 +383,11 @@ class MainActivity : AppCompatActivity() {
         }
         previewScreen.addView(
             navIndicator,
-            android.widget.FrameLayout.LayoutParams(dp(34), dp(3), android.view.Gravity.BOTTOM or android.view.Gravity.CENTER_HORIZONTAL).apply {
+            android.widget.FrameLayout.LayoutParams(
+                dp(34),
+                dp(3),
+                android.view.Gravity.BOTTOM or android.view.Gravity.CENTER_HORIZONTAL
+            ).apply {
                 bottomMargin = dp(7)
             }
         )
@@ -366,7 +398,14 @@ class MainActivity : AppCompatActivity() {
             setPadding(dp(2), dp(5), dp(2), dp(5))
             background = android.graphics.drawable.GradientDrawable().apply {
                 setColor(android.graphics.Color.parseColor("#E6161B2E"))
-                cornerRadii = floatArrayOf(0f, 0f, dp(9).toFloat(), dp(9).toFloat(), dp(9).toFloat(), dp(9).toFloat(), 0f, 0f)
+                setCornerRadii(
+                    floatArrayOf(
+                        0f, 0f,
+                        dp(9).toFloat(), dp(9).toFloat(),
+                        dp(9).toFloat(), dp(9).toFloat(),
+                        0f, 0f
+                    )
+                )
                 setStroke(dp(1), resources.getColor(R.color.accent_amber, theme))
             }
         }
@@ -386,8 +425,8 @@ class MainActivity : AppCompatActivity() {
         }
 
         val tabParams = android.widget.FrameLayout.LayoutParams(
-            dp(20),
-            dp(56),
+            dp(previewTabWidthDp),
+            dp(previewTabHeightDp),
             android.view.Gravity.TOP or android.view.Gravity.LEFT
         )
         previewScreen.addView(tabPreview, tabParams)
@@ -437,16 +476,33 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        val hint = TextView(this).apply {
-            text = "Bản xem trước màn hình dọc. Vị trí được lưu theo chiều cao nên vẫn đúng khi xoay ngang. Trong game, bạn cũng có thể giữ thanh vuốt thật rồi kéo lên hoặc xuống."
-            setTextColor(resources.getColor(R.color.text_secondary, theme))
-            textSize = 11f
-            setPadding(0, dp(6), 0, 0)
+        val previewAreaWidth = dp(previewScreenWidthDp + 8)
+        val previewAreaHeight = dp(previewScreenHeightDp + 12)
+        if (isLandscape) {
+            root.addView(
+                previewArea,
+                android.widget.LinearLayout.LayoutParams(previewAreaWidth, previewAreaHeight)
+            )
+            root.addView(
+                infoColumn,
+                android.widget.LinearLayout.LayoutParams(
+                    0,
+                    android.widget.LinearLayout.LayoutParams.WRAP_CONTENT,
+                    1f
+                ).apply {
+                    marginStart = dp(12)
+                }
+            )
+        } else {
+            root.addView(infoColumn)
+            root.addView(
+                previewArea,
+                android.widget.LinearLayout.LayoutParams(
+                    android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
+                    previewAreaHeight
+                )
+            )
         }
-        root.addView(instruction)
-        root.addView(positionLabel)
-        root.addView(previewArea)
-        root.addView(hint)
 
         val dialog = androidx.appcompat.app.AlertDialog.Builder(this)
             .setTitle("Di chuyển thanh vuốt")
