@@ -278,11 +278,11 @@ class GameWatcherService : Service() {
         initialForegroundRecoveryPending = true
         lastForegroundRecoveryAtMs = 0L
         RustBridge.nativeResetForegroundState()
-        profileExecutor.execute {
-            if (profileSnapshotReady) PerfProfileManager.restoreDefault()
-        }
+        // onDestroy queues a baseline restore behind any in-flight profile write.
+        // Stop instead of polling a protected API once per second without permission.
         hideBubble()
         overlayStopReconciled = true
+        stopSelf()
     }
 
     private fun showBubble() {

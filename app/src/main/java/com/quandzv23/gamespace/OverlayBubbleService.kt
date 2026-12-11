@@ -935,6 +935,7 @@ class OverlayBubbleService : Service() {
      * dù màn hình đã tắt. Tự đăng ký lắng nghe ACTION_SCREEN_ON để nhả wake lock ngay
      * khi người dùng bấm nguồn mở màn hình lại — tránh giữ mãi làm hao pin ngược.
      */
+    @Synchronized
     private fun acquireScreenOffWakeLock() {
         if (screenOffWakeLock?.isHeld == true) return
         val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
@@ -966,6 +967,7 @@ class OverlayBubbleService : Service() {
         }
     }
 
+    @Synchronized
     private fun releaseScreenOffWakeLock() {
         wakeLockTimeoutHandler.removeCallbacks(wakeLockTimeoutRunnable)
         screenOffWakeLock?.let { if (it.isHeld) it.release() }
