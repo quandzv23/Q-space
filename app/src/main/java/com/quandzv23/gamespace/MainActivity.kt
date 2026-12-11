@@ -375,7 +375,7 @@ class MainActivity : AppCompatActivity() {
                 android.widget.FrameLayout.LayoutParams.MATCH_PARENT
             )
         )
-        val navIndicator = View(this).apply {
+        val navIndicator = android.view.View(this).apply {
             background = android.graphics.drawable.GradientDrawable().apply {
                 setColor(android.graphics.Color.parseColor("#8D96A8"))
                 cornerRadius = dp(3).toFloat()
@@ -410,7 +410,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
         repeat(3) { index ->
-            val dot = View(this).apply {
+            val dot = android.view.View(this).apply {
                 background = android.graphics.drawable.GradientDrawable().apply {
                     shape = android.graphics.drawable.GradientDrawable.OVAL
                     setColor(resources.getColor(R.color.accent_amber, theme))
