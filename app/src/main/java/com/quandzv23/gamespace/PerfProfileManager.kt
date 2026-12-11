@@ -11,8 +11,8 @@ package com.quandzv23.gamespace
 object PerfProfileManager {
     enum class Profile { BALANCED, PERFORMANCE, BATTERY_SAVER }
 
-    fun clearBackgroundApps(ownPackage: String, currentGamePackage: String?): Int =
-        RustBridge.nativeClearBackgroundApps(ownPackage, currentGamePackage)
+    fun clearBackgroundApps(context: android.content.Context, ownPackage: String, currentGamePackage: String?): Int =
+        RustBridge.nativeClearBackgroundApps(context, ownPackage, currentGamePackage)
 
     fun readCpuUsagePercent(): Int =
         RustBridge.nativeReadCpuUsagePercent()

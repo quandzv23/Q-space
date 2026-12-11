@@ -60,6 +60,16 @@ pub fn root_available() -> bool {
 }
 
 pub fn read_sysfs(path: &str) -> Option<String> {
+    // Prefer direct reads for world-readable /proc and sysfs nodes. Only spawn a
+    // privileged shell for OEM nodes whose permissions actually require root.
+    if let Some(value) = std::fs::read_to_string(path)
+        .ok()
+        .map(|value| value.trim().to_owned())
+        .filter(|value| !value.is_empty())
+    {
+        return Some(value);
+    }
+
     // Current call sites use only hard-coded sysfs paths from this module.
     run_root(&format!("cat '{path}'"))
 }

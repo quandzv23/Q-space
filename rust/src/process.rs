@@ -33,7 +33,25 @@ pub fn is_process_alive(package: &str) -> bool {
         .unwrap_or(false)
 }
 
-pub fn clear_background_apps(own_package: &str, current_game_package: Option<&str>) -> i32 {
+fn should_preserve_package(
+    package: &str,
+    own_package: &str,
+    current_game_package: Option<&str>,
+    current_ime_package: Option<&str>,
+    quick_apps: &[String],
+) -> bool {
+    package == own_package
+        || Some(package) == current_game_package
+        || Some(package) == current_ime_package
+        || KEEP_ALIVE_PACKAGES.contains(&package)
+        || quick_apps.iter().any(|quick| quick == package)
+}
+
+pub fn clear_background_apps(
+    own_package: &str,
+    current_game_package: Option<&str>,
+    quick_apps: &[String],
+) -> i32 {
     if !is_valid_package_name(own_package) {
         return -1;
     }
@@ -53,10 +71,15 @@ pub fn clear_background_apps(own_package: &str, current_game_package: Option<&st
         .filter_map(|line| line.trim().strip_prefix("package:"))
         .map(str::trim)
         .filter(|package| is_valid_package_name(package))
-        .filter(|package| *package != own_package)
-        .filter(|package| Some(*package) != current_game_package)
-        .filter(|package| Some(*package) != current_ime_package.as_deref())
-        .filter(|package| !KEEP_ALIVE_PACKAGES.contains(package))
+        .filter(|package| {
+            !should_preserve_package(
+                package,
+                own_package,
+                current_game_package,
+                current_ime_package.as_deref(),
+                quick_apps,
+            )
+        })
         .map(str::to_owned)
         .collect();
 
@@ -67,4 +90,43 @@ pub fn clear_background_apps(own_package: &str, current_game_package: Option<&st
         }
     }
     stopped
+}
+
+
+#[cfg(test)]
+mod clear_ram_tests {
+    use super::should_preserve_package;
+
+    #[test]
+    fn clear_ram_preserves_user_configured_quick_apps() {
+        let quick_apps = vec!["com.example.chat".to_owned()];
+        assert!(should_preserve_package(
+            "com.example.chat", "com.qspace", Some("com.example.game"), None, &quick_apps
+        ));
+    }
+
+    #[test]
+    fn clear_ram_preserves_current_game_keyboard_and_qspace() {
+        let quick_apps: Vec<String> = Vec::new();
+        assert!(should_preserve_package(
+            "com.qspace", "com.qspace", None, None, &quick_apps
+        ));
+        assert!(should_preserve_package(
+            "com.example.game", "com.qspace", Some("com.example.game"), None, &quick_apps
+        ));
+        assert!(should_preserve_package(
+            "com.example.ime", "com.qspace", None, Some("com.example.ime"), &quick_apps
+        ));
+    }
+
+    #[test]
+    fn clear_ram_preserves_known_media_apps() {
+        let quick_apps: Vec<String> = Vec::new();
+        assert!(should_preserve_package(
+            "com.spotify.music", "com.qspace", None, None, &quick_apps
+        ));
+        assert!(!should_preserve_package(
+            "com.example.unused", "com.qspace", None, None, &quick_apps
+        ));
+    }
 }

@@ -27,10 +27,14 @@ import androidx.media3.ui.PlayerView
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import kotlin.concurrent.thread
+import java.util.concurrent.atomic.AtomicBoolean
 
 class MainActivity : AppCompatActivity() {
 
     private lateinit var adapter: GameAdapter
+    private val topStatsReadInFlight = AtomicBoolean(false)
+    // 1 = waiting for Usage Access settings, 2 = waiting for overlay settings.
+    private var pendingPermissionStep = 0
     private val selectedGame: String?
         get() = RustBridge.nativeGetSelectedGame()
     private var introPlayer: ExoPlayer? = null
@@ -138,6 +142,13 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        when (pendingPermissionStep) {
+            1 -> {
+                pendingPermissionStep = 0
+                if (hasUsageAccess()) ensurePermissions()
+            }
+            2 -> pendingPermissionStep = 0
+        }
         ensureGameWatcherRunning()
         statsRunning = true
         statsHandler.post(statsRunnable)
@@ -542,9 +553,16 @@ class MainActivity : AppCompatActivity() {
             // monitoring is disabled (in that case no Service receives onTaskRemoved).
             SettingsStore.setIntroPlayed(this, false)
         }
+        if (introPlayer != null) {
+            findViewById<PlayerView>(R.id.open_intro_video)?.let { playerView ->
+                playerView.player = null
+                playerView.visibility = android.view.View.GONE
+            }
+            introPlayer?.release()
+            introPlayer = null
+            restoreSystemBars()
+        }
         super.onDestroy()
-        introPlayer?.release()
-        introPlayer = null
     }
 
     /** Game ordering and fallback selection policy are owned by the Rust core. */
@@ -702,12 +720,19 @@ class MainActivity : AppCompatActivity() {
             findViewById<TextView>(R.id.stat_battery).text = "🔋 $level%"
         } catch (e: Exception) { }
 
+        if (!topStatsReadInFlight.compareAndSet(false, true)) return
         thread {
-            val cpu = PerfProfileManager.readCpuUsagePercent()
-            val gpu = PerfProfileManager.readGpuUsagePercent()
-            runOnUiThread {
-                findViewById<TextView>(R.id.stat_cpu).text = if (cpu >= 0) "$cpu%" else "--%"
-                findViewById<TextView>(R.id.stat_gpu).text = if (gpu >= 0) "$gpu%" else "--%"
+            try {
+                val cpu = PerfProfileManager.readCpuUsagePercent()
+                val gpu = PerfProfileManager.readGpuUsagePercent()
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) {
+                        findViewById<TextView>(R.id.stat_cpu).text = if (cpu >= 0) "$cpu%" else "--%"
+                        findViewById<TextView>(R.id.stat_gpu).text = if (gpu >= 0) "$gpu%" else "--%"
+                    }
+                }
+            } finally {
+                topStatsReadInFlight.set(false)
             }
         }
     }
@@ -1043,17 +1068,22 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun ensurePermissions() {
-
         if (!hasUsageAccess()) {
+            pendingPermissionStep = 1
             Toast.makeText(this, "Cần cấp quyền truy cập dữ liệu sử dụng", Toast.LENGTH_LONG).show()
             startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+            return
         }
+
         if (!Settings.canDrawOverlays(this)) {
+            pendingPermissionStep = 2
             startActivity(
                 Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
             )
+            return
         }
 
+        pendingPermissionStep = 0
         val missingPhonePerms = listOf(
             android.Manifest.permission.READ_PHONE_STATE,
             android.Manifest.permission.ANSWER_PHONE_CALLS

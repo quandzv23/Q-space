@@ -20,7 +20,7 @@ object RustBridge {
     external fun nativeReadGpuUsagePercent(): Int
     external fun nativeTurnScreenOff(): Boolean
     external fun nativeIsProcessAlive(packageName: String): Boolean
-    external fun nativeClearBackgroundApps(ownPackage: String, currentGamePackage: String?): Int
+    external fun nativeClearBackgroundApps(context: Context, ownPackage: String, currentGamePackage: String?): Int
     external fun nativeLatestForegroundPackage(packages: Array<String>, timestampsMs: LongArray): String?
     external fun nativeEvaluateForegroundApp(context: Context, activePackage: String, ownPackage: String): Int
     external fun nativeCurrentGamePackage(): String?

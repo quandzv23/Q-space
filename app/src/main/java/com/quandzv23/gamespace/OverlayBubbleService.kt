@@ -23,6 +23,7 @@ import android.view.WindowManager
 import android.widget.TextView
 import android.widget.Toast
 import kotlin.concurrent.thread
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Thanh vuốt cạnh phải màn hình (edge tab) — vuốt vào trong để mở panel
@@ -70,6 +71,8 @@ class OverlayBubbleService : Service() {
     // hệ thống sẽ cho cả process ngủ theo màn hình, auto-click/game sẽ đứng luôn.
     private var screenOffWakeLock: PowerManager.WakeLock? = null
     private var screenOnReceiver: BroadcastReceiver? = null
+    private val wakeLockTimeoutHandler = Handler(Looper.getMainLooper())
+    private val wakeLockTimeoutRunnable = Runnable { releaseScreenOffWakeLock() }
     // The overlay's UI state machine is Rust-owned; this Int is only its opaque JNI handle.
     private var overlayState: Int = 0
     private val isPanelOpen: Boolean
@@ -110,7 +113,8 @@ class OverlayBubbleService : Service() {
     }
 
     private var panelStatsHandler: Handler? = null
-    private var panelStatsRunning = false
+    @Volatile private var panelStatsRunning = false
+    private val panelStatsReadInFlight = AtomicBoolean(false)
 
 
     // Khóa cảm ứng góc (chống chạm nhầm)
@@ -422,7 +426,7 @@ class OverlayBubbleService : Service() {
         clearRamTile.setOnClickListener {
             clearRamState.text = "Đang dọn..."
             thread {
-                val count = PerfProfileManager.clearBackgroundApps(packageName, targetPackage)
+                val count = PerfProfileManager.clearBackgroundApps(this@OverlayBubbleService, packageName, targetPackage)
                 Handler(Looper.getMainLooper()).post {
                     if (count >= 0) {
                         playTilePunch(clearRamTile)
@@ -556,7 +560,15 @@ class OverlayBubbleService : Service() {
         val nm = getSystemService(NotificationManager::class.java)
         val stateLabel = panel.findViewById<TextView>(R.id.dnd_state)
         if (!nm.isNotificationPolicyAccessGranted) {
-            Toast.makeText(this, "Chưa cấp quyền truy cập Không làm phiền", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Hãy cấp quyền Không làm phiền cho Q-space", Toast.LENGTH_SHORT).show()
+            try {
+                startActivity(
+                    Intent(android.provider.Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+            } catch (_: Exception) {
+                Toast.makeText(this, "Không mở được trang cấp quyền Không làm phiền", Toast.LENGTH_LONG).show()
+            }
             return
         }
         val newFilter = RustBridge.nativeNextDndFilter(nm.currentInterruptionFilter)
@@ -720,13 +732,19 @@ class OverlayBubbleService : Service() {
                     ramText.text = "--"
                 }
 
-                thread {
-                    val cpuPercent = PerfProfileManager.readCpuUsagePercent()
-                    val gpuPercent = PerfProfileManager.readGpuUsagePercent()
-                    Handler(Looper.getMainLooper()).post {
-                        if (panelStatsRunning) {
-                            cpuText.text = if (cpuPercent >= 0) "$cpuPercent%" else "--%"
-                            gpuText.text = if (gpuPercent >= 0) "$gpuPercent%" else "--%"
+                if (panelStatsReadInFlight.compareAndSet(false, true)) {
+                    thread {
+                        try {
+                            val cpuPercent = PerfProfileManager.readCpuUsagePercent()
+                            val gpuPercent = PerfProfileManager.readGpuUsagePercent()
+                            Handler(Looper.getMainLooper()).post {
+                                if (panelStatsRunning) {
+                                    cpuText.text = if (cpuPercent >= 0) "$cpuPercent%" else "--%"
+                                    gpuText.text = if (gpuPercent >= 0) "$gpuPercent%" else "--%"
+                                }
+                            }
+                        } finally {
+                            panelStatsReadInFlight.set(false)
                         }
                     }
                 }
@@ -745,8 +763,11 @@ class OverlayBubbleService : Service() {
     /** Đọc % sử dụng CPU tổng thật qua /proc/stat — lấy 2 lần đọc cách nhau 200ms rồi tính
      *  delta (busy-time / total-time), đúng cách Linux/top tính %CPU thật, không phải số giả. */
     private fun showTouchLock() {
-        if (touchLockTopLeft != null) return
-        val size = 90
+        if (touchLockTopLeft?.isAttachedToWindow == true &&
+            touchLockTopRight?.isAttachedToWindow == true
+        ) return
+        hideTouchLock()
+        val size = (90 * resources.displayMetrics.density + 0.5f).toInt()
         val blockingListener = View.OnTouchListener { _, _ -> true } // hấp thụ chạm, không làm gì
 
         val left = View(this).apply {
@@ -771,10 +792,22 @@ class OverlayBubbleService : Service() {
             PixelFormat.TRANSLUCENT
         ).apply { gravity = Gravity.TOP or Gravity.END; x = 0; y = 0 }
 
-        touchLockTopLeft = left
-        touchLockTopRight = right
-        windowManager.addView(left, leftParams)
-        windowManager.addView(right, rightParams)
+        var leftAttached = false
+        try {
+            windowManager.addView(left, leftParams)
+            leftAttached = true
+            windowManager.addView(right, rightParams)
+            touchLockTopLeft = left
+            touchLockTopRight = right
+        } catch (_: Exception) {
+            if (leftAttached) {
+                try { windowManager.removeView(left) } catch (_: Exception) { }
+            }
+            try { windowManager.removeView(right) } catch (_: Exception) { }
+            touchLockTopLeft = null
+            touchLockTopRight = null
+            Toast.makeText(this, "Không thể bật khóa cảm ứng trên ROM này", Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun hideTouchLock() {
@@ -907,29 +940,45 @@ class OverlayBubbleService : Service() {
         val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
         val lock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Qspace:ScreenOffPlay")
         lock.setReferenceCounted(false)
-        lock.acquire(10 * 60 * 1000L) // tự nhả sau tối đa 10 phút phòng trường hợp lỡ quên, tránh hao pin vô hạn
-        screenOffWakeLock = lock
 
-        val receiver = object : BroadcastReceiver() {
-            override fun onReceive(context: Context?, intent: Intent?) {
-                releaseScreenOffWakeLock()
+        try {
+            lock.acquire(WAKE_LOCK_TIMEOUT_MS)
+            if (screenOnReceiver == null) {
+                val receiver = object : BroadcastReceiver() {
+                    override fun onReceive(context: Context?, intent: Intent?) {
+                        if (intent?.action == Intent.ACTION_SCREEN_ON) releaseScreenOffWakeLock()
+                    }
+                }
+                if (android.os.Build.VERSION.SDK_INT >= 33) {
+                    registerReceiver(receiver, IntentFilter(Intent.ACTION_SCREEN_ON), Context.RECEIVER_NOT_EXPORTED)
+                } else {
+                    @Suppress("DEPRECATION")
+                    registerReceiver(receiver, IntentFilter(Intent.ACTION_SCREEN_ON))
+                }
+                screenOnReceiver = receiver
             }
+            screenOffWakeLock = lock
+            wakeLockTimeoutHandler.removeCallbacks(wakeLockTimeoutRunnable)
+            wakeLockTimeoutHandler.postDelayed(wakeLockTimeoutRunnable, WAKE_LOCK_TIMEOUT_MS)
+        } catch (_: Exception) {
+            if (lock.isHeld) lock.release()
+            Toast.makeText(this, "Không thể giữ CPU khi tắt màn hình", Toast.LENGTH_LONG).show()
         }
-        screenOnReceiver = receiver
-        registerReceiver(receiver, IntentFilter(Intent.ACTION_SCREEN_ON))
     }
 
     private fun releaseScreenOffWakeLock() {
+        wakeLockTimeoutHandler.removeCallbacks(wakeLockTimeoutRunnable)
         screenOffWakeLock?.let { if (it.isHeld) it.release() }
         screenOffWakeLock = null
         screenOnReceiver?.let {
-            try { unregisterReceiver(it) } catch (e: Exception) { }
+            try { unregisterReceiver(it) } catch (_: Exception) { }
         }
         screenOnReceiver = null
     }
 
     override fun onDestroy() {
         watcherHeartbeatHandler.removeCallbacks(watcherLeaseRunnable)
+        wakeLockTimeoutHandler.removeCallbacks(wakeLockTimeoutRunnable)
         lastWatcherHeartbeatAtMs = 0L
         overlayInitialized = false
         stopPanelStatsPolling()
@@ -951,5 +1000,6 @@ class OverlayBubbleService : Service() {
         // Watcher refreshes the active overlay every 5 seconds; 20 seconds allows
         // ordinary scheduling delays while ensuring an orphan cannot stay on screen.
         private const val WATCHER_HEARTBEAT_TIMEOUT_MS = 20_000L
+        private const val WAKE_LOCK_TIMEOUT_MS = 10 * 60 * 1000L
     }
 }

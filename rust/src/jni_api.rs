@@ -145,6 +145,7 @@ pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeIsProcessAl
 pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeClearBackgroundApps(
     mut env: JNIEnv<'_>,
     _this: JObject<'_>,
+    context: JObject<'_>,
     own_package: JString<'_>,
     current_game_package: JString<'_>,
 ) -> jint {
@@ -157,7 +158,8 @@ pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeClearBackgr
     } else {
         read_java_string(&mut env, &current_game_package)
     };
-    process::clear_background_apps(&own_package, current_game_package.as_deref())
+    let quick_apps = read_pref_set(&mut env, &context, 0, 0).unwrap_or_default();
+    process::clear_background_apps(&own_package, current_game_package.as_deref(), &quick_apps)
 }
 
 
