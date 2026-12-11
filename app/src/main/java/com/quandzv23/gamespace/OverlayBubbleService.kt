@@ -369,9 +369,21 @@ class OverlayBubbleService : Service() {
         panelParams = null
         val view = LayoutInflater.from(this).inflate(R.layout.sidebar_panel, null)
         val notificationManager = getSystemService(NotificationManager::class.java)
-        val initialDndOn = RustBridge.nativeDndFilterEnabled(
-            notificationManager.currentInterruptionFilter
-        )
+        val hasDndAccess = try {
+            notificationManager.isNotificationPolicyAccessGranted
+        } catch (_: Exception) {
+            false
+        }
+        val currentFilter = if (hasDndAccess) {
+            try {
+                notificationManager.currentInterruptionFilter
+            } catch (_: Exception) {
+                NotificationManager.INTERRUPTION_FILTER_UNKNOWN
+            }
+        } else {
+            NotificationManager.INTERRUPTION_FILTER_UNKNOWN
+        }
+        val initialDndOn = hasDndAccess && RustBridge.nativeDndFilterEnabled(currentFilter)
         setOverlayFlag(OverlayUiAction.SET_DND, initialDndOn)
         renderDndState(view.findViewById(R.id.dnd_state), initialDndOn)
         panelView = view
@@ -457,8 +469,8 @@ class OverlayBubbleService : Service() {
             thread {
                 // Giữ CPU chạy TRƯỚC khi tắt màn hình, không thì game/auto-click bị hệ
                 // thống cho ngủ theo màn hình luôn — mất hết tác dụng.
-                acquireScreenOffWakeLock()
-                val ok = PerfProfileManager.turnScreenOff()
+                val wakeLockReady = acquireScreenOffWakeLock()
+                val ok = wakeLockReady && PerfProfileManager.turnScreenOff()
                 Handler(Looper.getMainLooper()).post {
                     if (panelView !== view || !view.isAttachedToWindow) {
                         if (!ok) releaseScreenOffWakeLock()
@@ -594,10 +606,15 @@ class OverlayBubbleService : Service() {
             }
             return
         }
-        val newFilter = RustBridge.nativeNextDndFilter(nm.currentInterruptionFilter)
+        val newFilter = try {
+            RustBridge.nativeNextDndFilter(nm.currentInterruptionFilter)
+        } catch (_: Exception) {
+            Toast.makeText(this, "Không đọc được trạng thái Không làm phiền", Toast.LENGTH_SHORT).show()
+            return
+        }
         try {
             nm.setInterruptionFilter(newFilter)
-        } catch (e: SecurityException) {
+        } catch (_: SecurityException) {
             Toast.makeText(this, "Không thể đổi trạng thái Không làm phiền", Toast.LENGTH_SHORT).show()
             return
         }
@@ -968,8 +985,8 @@ class OverlayBubbleService : Service() {
      * khi người dùng bấm nguồn mở màn hình lại — tránh giữ mãi làm hao pin ngược.
      */
     @Synchronized
-    private fun acquireScreenOffWakeLock() {
-        if (screenOffWakeLock?.isHeld == true) return
+    private fun acquireScreenOffWakeLock(): Boolean {
+        if (screenOffWakeLock?.isHeld == true) return true
         val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
         val lock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Qspace:ScreenOffPlay")
         lock.setReferenceCounted(false)
@@ -993,9 +1010,11 @@ class OverlayBubbleService : Service() {
             screenOffWakeLock = lock
             wakeLockTimeoutHandler.removeCallbacks(wakeLockTimeoutRunnable)
             wakeLockTimeoutHandler.postDelayed(wakeLockTimeoutRunnable, WAKE_LOCK_TIMEOUT_MS)
+            true
         } catch (_: Exception) {
             if (lock.isHeld) lock.release()
             Toast.makeText(this, "Không thể giữ CPU khi tắt màn hình", Toast.LENGTH_LONG).show()
+            false
         }
     }
 
