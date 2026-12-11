@@ -79,13 +79,12 @@ class GameWatcherService : Service() {
             while (!stopping && !profileSnapshotReady) {
                 synchronized(profileInitLock) {
                     if (!stopping && !profileSnapshotReady) {
-                        profileSnapshotReady =
+                        val captured =
                             PerfProfileManager.captureCurrentAsDefault(this@GameWatcherService)
-                        if (profileSnapshotReady && !stopping) {
-                            // A previous process may have died with Performance applied.
-                            // Restore the persisted baseline before queued game-profile changes run.
-                            PerfProfileManager.restoreDefault()
-                        }
+                        // A previous process may have died with a profile still applied.
+                        // Do not enable automatic changes until the saved baseline is restored.
+                        profileSnapshotReady =
+                            captured && !stopping && PerfProfileManager.restoreDefault()
                     }
                 }
                 if (!stopping && !profileSnapshotReady) {

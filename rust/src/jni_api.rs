@@ -81,7 +81,12 @@ pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeClearDefaul
     _this: JObject<'local>,
     context: JObject<'local>,
 ) -> jboolean {
-    if write_pref_string_sync(&mut env, &context, 2, 0, "") { JNI_TRUE } else { JNI_FALSE }
+    if write_pref_string_sync(&mut env, &context, 2, 0, "") {
+        profiles::clear_default_snapshot();
+        JNI_TRUE
+    } else {
+        JNI_FALSE
+    }
 }
 
 #[no_mangle]

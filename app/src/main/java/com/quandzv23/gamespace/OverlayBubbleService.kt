@@ -203,12 +203,18 @@ class OverlayBubbleService : Service() {
             windowManager.updateViewLayout(view, params)
             true
         } catch (e: Exception) {
+            // Detach a stale window before dropping our reference; otherwise a failed
+            // updateViewLayout could leave an orphan overlay that cannot be removed later.
+            try {
+                if (view.isAttachedToWindow) windowManager.removeView(view)
+            } catch (_: Exception) { }
             if (view === tabView) {
                 tabView = null
                 tabParams = null
             } else if (view === panelView) {
-                panelAnimator?.cancel()
+                val activeAnimator = panelAnimator
                 panelAnimator = null
+                activeAnimator?.cancel()
                 panelView = null
                 panelParams = null
                 stopPanelStatsPolling()
@@ -352,7 +358,11 @@ class OverlayBubbleService : Service() {
     }
 
     private fun ensurePanelAdded(): Boolean {
-        if (panelView?.isAttachedToWindow == true) return true
+        val existingPanel = panelView
+        if (existingPanel?.isAttachedToWindow == true) {
+            if (!panelStatsRunning) startPanelStatsPolling(existingPanel)
+            return true
+        }
         panelAnimator?.cancel()
         panelAnimator = null
         panelView = null
@@ -517,8 +527,12 @@ class OverlayBubbleService : Service() {
     }
 
     private fun animatePanelX(targetX: Int, onDone: () -> Unit) {
-        val params = panelParams ?: return
-        val pv = panelView?.takeIf { it.isAttachedToWindow } ?: return
+        val params = panelParams
+        val pv = panelView?.takeIf { it.isAttachedToWindow }
+        if (params == null || pv == null) {
+            setOverlayState(OverlayUiAction.COMPLETE_PANEL_CLOSE, 0)
+            return
+        }
 
         // A new requested direction supersedes the previous animation. Clear the
         // reference before cancel so a cancelled animator cannot commit stale state.
@@ -533,7 +547,11 @@ class OverlayBubbleService : Service() {
         animator.addUpdateListener {
             val x = it.animatedValue as Int
             params.x = x
-            try { windowManager.updateViewLayout(pv, params) } catch (e: Exception) { }
+            if (!updateOverlayLayoutSafely(pv, params)) {
+                // The panel was detached or the window token became invalid.
+                // updateOverlayLayoutSafely already resets the state and animator reference.
+                return@addUpdateListener
+            }
             // Thanh vuốt KHÔNG di chuyển theo panel nữa — nó đứng yên tại vị trí nghỉ
             // (resetTabToEdge) trong suốt lúc mở/đóng, tránh bị "thụt" về sát mép.
         }
