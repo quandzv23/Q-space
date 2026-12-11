@@ -205,7 +205,9 @@ class GameWatcherService : Service() {
             foregroundPackages.toTypedArray(),
             foregroundTimestamps.map { it }.toLongArray()
         )
-        val decision = if (lastPackage == null || lastPackage == packageName) {
+        // Route Q-space itself through Rust too: returning from a game to this
+        // Activity must produce LeaveGame and stop the edge overlay, not be ignored.
+        val decision = if (lastPackage == null) {
             0
         } else {
             RustBridge.nativeEvaluateForegroundApp(this, lastPackage, packageName)
