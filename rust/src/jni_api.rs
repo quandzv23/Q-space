@@ -142,12 +142,12 @@ pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeIsProcessAl
 }
 
 #[no_mangle]
-pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeClearBackgroundApps(
-    mut env: JNIEnv<'_>,
-    _this: JObject<'_>,
-    context: JObject<'_>,
-    own_package: JString<'_>,
-    current_game_package: JString<'_>,
+pub extern "system" fn Java_com_quandzv23_gamespace_RustBridge_nativeClearBackgroundApps<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    context: JObject<'local>,
+    own_package: JString<'local>,
+    current_game_package: JString<'local>,
 ) -> jint {
     let own_package = match read_java_string(&mut env, &own_package) {
         Some(value) => value,
