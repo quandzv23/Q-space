@@ -158,12 +158,20 @@ pub fn cpu_usage_between(first: (u64, u64), second: (u64, u64)) -> Option<i32> {
 }
 
 pub fn read_cpu_usage_percent() -> i32 {
-    let first = match run_root("cat /proc/stat").and_then(|stat| parse_cpu_stat(&stat)) {
+    // /proc/stat is readable to ordinary apps on Android; avoid spawning a root
+    // shell twice every sampling interval just to read public CPU counters.
+    let first = match std::fs::read_to_string("/proc/stat")
+        .ok()
+        .and_then(|stat| parse_cpu_stat(&stat))
+    {
         Some(value) => value,
         None => return -1,
     };
     thread::sleep(Duration::from_millis(200));
-    let second = match run_root("cat /proc/stat").and_then(|stat| parse_cpu_stat(&stat)) {
+    let second = match std::fs::read_to_string("/proc/stat")
+        .ok()
+        .and_then(|stat| parse_cpu_stat(&stat))
+    {
         Some(value) => value,
         None => return -1,
     };

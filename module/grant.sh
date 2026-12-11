@@ -68,12 +68,16 @@ qspace_ensure_permission() {
     _qspace_result=$?
     _qspace_state="$(pm check-permission "$_qspace_permission" "$QSPACE_PACKAGE" 2>/dev/null)"
 
-    if [ "$_qspace_state" = "granted" ] || [ "$_qspace_result" -eq 0 ]; then
-        qspace_log "OK: $_qspace_permission granted"
+    if [ "$_qspace_state" = "granted" ]; then
+        qspace_log "OK: $_qspace_permission granted and verified"
         return 0
     fi
 
-    qspace_log "ERROR: could not grant $_qspace_permission: $_qspace_output"
+    if [ "$_qspace_result" -eq 0 ]; then
+        qspace_log "ERROR: pm grant returned success but check-permission did not confirm $_qspace_permission"
+    else
+        qspace_log "ERROR: could not grant $_qspace_permission: $_qspace_output"
+    fi
     return 1
 }
 
