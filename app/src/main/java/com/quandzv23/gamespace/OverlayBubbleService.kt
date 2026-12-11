@@ -438,6 +438,7 @@ class OverlayBubbleService : Service() {
             thread {
                 val count = PerfProfileManager.clearBackgroundApps(this@OverlayBubbleService, packageName, targetPackage)
                 Handler(Looper.getMainLooper()).post {
+                    if (panelView !== view || !view.isAttachedToWindow) return@post
                     if (count >= 0) {
                         playTilePunch(clearRamTile)
                         clearRamState.text = "Đã dọn $count app"
@@ -459,6 +460,10 @@ class OverlayBubbleService : Service() {
                 acquireScreenOffWakeLock()
                 val ok = PerfProfileManager.turnScreenOff()
                 Handler(Looper.getMainLooper()).post {
+                    if (panelView !== view || !view.isAttachedToWindow) {
+                        if (!ok) releaseScreenOffWakeLock()
+                        return@post
+                    }
                     if (ok) {
                         playTilePunch(screenOffTile)
                         screenOffState.text = "Bấm nguồn để mở lại"
@@ -614,6 +619,7 @@ class OverlayBubbleService : Service() {
         thread {
             val failedNodes = PerfProfileManager.applyGameProfile(profile)
             Handler(Looper.getMainLooper()).post {
+                if (panelView !== panel || !panel.isAttachedToWindow) return@post
                 if (failedNodes.isEmpty()) {
                     updateProfileHighlight(panel)
                     playTilePunch(tappedTile)

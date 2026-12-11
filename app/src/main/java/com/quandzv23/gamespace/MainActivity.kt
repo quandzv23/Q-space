@@ -137,7 +137,18 @@ class MainActivity : AppCompatActivity() {
 
         // Được mở từ shortcut/widget bên ngoài để thêm nhanh 1 app đa nhiệm -> mở luôn
         // menu cài đặt (nơi giờ chứa mục Đa nhiệm nhanh) rồi bật sẵn bộ chọn app.
+        handleQuickAppPickerIntent(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleQuickAppPickerIntent(intent)
+    }
+
+    private fun handleQuickAppPickerIntent(intent: Intent?) {
         if (intent?.getBooleanExtra("open_add_quick_app", false) == true) {
+            intent.removeExtra("open_add_quick_app")
             showSettingsMenu(openQuickAppPickerAfter = true)
         }
     }
@@ -1072,6 +1083,7 @@ class MainActivity : AppCompatActivity() {
         thread {
             val granted = PerfProfileManager.hasRootAccess()
             runOnUiThread {
+                if (isFinishing || isDestroyed || !icon.isAttachedToWindow || !title.isAttachedToWindow) return@runOnUiThread
                 if (granted) {
                     icon.text = "✓"
                     title.text = "Đã cấp quyền root"
