@@ -160,7 +160,13 @@ class MainActivity : AppCompatActivity() {
                 pendingPermissionStep = 0
                 if (hasUsageAccess()) ensurePermissions()
             }
-            2 -> pendingPermissionStep = 0
+            2 -> {
+                pendingPermissionStep = 0
+                // Finish the permission flow after returning from overlay settings:
+                // this requests optional phone permissions only after the required
+                // Usage Access and overlay access have both been granted.
+                if (hasUsageAccess() && Settings.canDrawOverlays(this)) ensurePermissions()
+            }
         }
         ensureGameWatcherRunning()
         statsRunning = true
