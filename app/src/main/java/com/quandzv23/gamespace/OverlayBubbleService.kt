@@ -100,8 +100,6 @@ class OverlayBubbleService : Service() {
         val elapsed = SystemClock.elapsedRealtime() - lastWatcherHeartbeatAtMs
         if (lastWatcherHeartbeatAtMs == 0L || elapsed >= WATCHER_HEARTBEAT_TIMEOUT_MS) {
             stopSelf()
-        } else {
-            watcherHeartbeatHandler.postDelayed(this, WATCHER_HEARTBEAT_TIMEOUT_MS - elapsed)
         }
     }
 
